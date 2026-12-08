@@ -35,7 +35,7 @@ body {
     font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     background: var(--bg-primary);
     color: var(--text-primary);
-    transition: all 0.3s ease;
+    transition: background-color 0.3s ease, color 0.3s ease;
 }
 
 .container {
@@ -1105,169 +1105,6 @@ th {
     background: #2e8b57;
 }
 
-/* Live Map */
-.live-map-container {
-    margin: 25px 0;
-}
-.live-map-container h3 {
-    margin-bottom: 15px;
-    font-size: 1rem;
-    display: flex;
-    align-items: center;
-    gap: 10px;
-}
-.live-map {
-    height: 300px;
-    border-radius: 16px;
-    overflow: hidden;
-    margin-bottom: 12px;
-    box-shadow: 0 2px 10px rgba(0,0,0,0.1);
-}
-.live-map iframe {
-    width: 100%;
-    height: 100%;
-    border: 0;
-}
-.map-status {
-    background: #e8f5e9;
-    padding: 15px;
-    border-radius: 16px;
-    display: flex;
-    align-items: center;
-    gap: 15px;
-    flex-wrap: wrap;
-}
-.map-status-icon {
-    width: 45px;
-    height: 45px;
-    background: #2e8b57;
-    border-radius: 50%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-}
-.map-status-icon i {
-    font-size: 22px;
-    color: white;
-}
-.map-status-text {
-    flex: 1;
-    font-size: 13px;
-    font-weight: 500;
-}
-.map-status-distance {
-    text-align: center;
-    padding: 8px 16px;
-    background: white;
-    border-radius: 12px;
-}
-.distance-value {
-    font-size: 20px;
-    font-weight: bold;
-    color: #2e8b57;
-}
-.eta-value {
-    font-size: 18px;
-    font-weight: bold;
-    color: #ff6b6b;
-}
-.distance-label {
-    font-size: 10px;
-    color: var(--text-secondary);
-}
-
-/* Rider Info Card */
-.rider-info-card {
-    background: linear-gradient(135deg, #f8f9fa, #e8f5e9);
-    border-radius: 20px;
-    padding: 20px;
-    margin: 25px 0;
-    border: 1px solid rgba(46,139,87,0.2);
-}
-.rider-info-card h3 {
-    margin-bottom: 15px;
-    font-size: 1rem;
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    color: #2e8b57;
-}
-.rider-details {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 20px;
-    align-items: center;
-}
-.rider-avatar {
-    width: 70px;
-    height: 70px;
-    background: #2e8b57;
-    border-radius: 50%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-}
-.rider-avatar i {
-    font-size: 40px;
-    color: white;
-}
-.rider-info {
-    flex: 1;
-}
-.rider-name {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    flex-wrap: wrap;
-    margin-bottom: 8px;
-}
-.rider-name strong {
-    font-size: 1rem;
-}
-.rider-rating {
-    color: #ffc107;
-    font-size: 11px;
-}
-.rider-info p {
-    margin: 5px 0;
-    font-size: 12px;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-}
-.rider-info p i {
-    width: 16px;
-    color: #2e8b57;
-}
-.rider-actions {
-    display: flex;
-    gap: 10px;
-}
-.call-rider-btn, .whatsapp-rider-btn {
-    padding: 8px 16px;
-    border-radius: 25px;
-    text-decoration: none;
-    font-size: 12px;
-    font-weight: 600;
-    transition: all 0.3s;
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-}
-.call-rider-btn {
-    background: #2196F3;
-    color: white;
-}
-.whatsapp-rider-btn {
-    background: #25D366;
-    color: white;
-}
-.call-rider-btn:hover, .whatsapp-rider-btn:hover {
-    transform: translateY(-2px);
-    opacity: 0.9;
-}
-
-/* Order Summary */
 .tracking-order-summary {
     background: var(--bg-primary);
     border-radius: 20px;
@@ -1889,14 +1726,6 @@ footer {
     .tracking-timeline {
         min-width: 550px;
     }
-    .map-status {
-        flex-direction: column;
-        text-align: center;
-    }
-    .rider-details {
-        flex-direction: column;
-        text-align: center;
-    }
     .tracking-actions {
         flex-direction: column;
     }
@@ -1952,12 +1781,6 @@ footer {
 }
 
 /* Dark Theme Adjustments */
-body.dark-theme .rider-info-card {
-    background: linear-gradient(135deg, #1a2a3a, #0f3460);
-}
-body.dark-theme .map-status {
-    background: #1a2a3a;
-}
 body.dark-theme .status-description {
     background: #1a2a3a;
 }
@@ -2018,3 +1841,409 @@ body.dark-theme .user-menu {
     color: white;
     border-color: #2e8b57;
 }
+/* Enhanced Payment Section Styles */
+.payment-options {
+    display: flex;
+    gap: 15px;
+    margin: 15px 0;
+    flex-wrap: wrap;
+}
+
+.payment-options label {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 20px;
+    border: 2px solid var(--border-color);
+    border-radius: 50px;
+    cursor: pointer;
+    transition: all 0.3s;
+    flex: 1;
+    justify-content: center;
+    font-weight: 500;
+}
+
+.payment-options label:hover {
+    background: rgba(46, 139, 87, 0.1);
+    border-color: #2e8b57;
+}
+
+.payment-options input[type="radio"] {
+    width: 18px;
+    height: 18px;
+    cursor: pointer;
+}
+
+/* Manual mobile money payment styles */
+.merchant-info {
+    background: linear-gradient(135deg, #f8f9fa, #e8f5e9);
+    padding: 20px;
+    border-radius: 12px;
+    text-align: center;
+    margin-bottom: 20px;
+}
+
+.merchant-info.airtel {
+    background: linear-gradient(135deg, #E31E24, #c4181e);
+    color: white;
+}
+
+.merchant-info.mtn {
+    background: linear-gradient(135deg, #FFCC00, #e6b800);
+    color: #1a1a2e;
+}
+
+.merchant-info i {
+    font-size: 40px;
+    margin-bottom: 10px;
+}
+
+.merchant-info h4 {
+    margin: 0;
+}
+
+.payment-section {
+    background: var(--bg-primary);
+    padding: 20px;
+    border-radius: 15px;
+    margin: 15px 0;
+    border: 1px solid var(--border-color);
+}
+
+.form-group {
+    margin-bottom: 15px;
+}
+
+.form-group label {
+    display: block;
+    margin-bottom: 8px;
+    font-weight: 500;
+}
+
+.form-group input,
+.form-group select,
+.form-group textarea {
+    width: 100%;
+    padding: 12px;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    background: var(--input-bg);
+    color: var(--text-primary);
+    font-size: 14px;
+}
+
+.form-group small {
+    display: block;
+    margin-top: 5px;
+    font-size: 11px;
+    color: var(--text-secondary);
+}
+
+.steps {
+    background: white;
+    padding: 15px 20px;
+    border-radius: 10px;
+    margin: 15px 0;
+    text-align: left;
+}
+
+.steps ol {
+    margin-left: 20px;
+    margin-top: 10px;
+}
+
+.steps li {
+    margin: 8px 0;
+    line-height: 1.4;
+}
+
+.security-note {
+    background: #e8f5e9;
+    padding: 12px 15px;
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-top: 15px;
+    font-size: 12px;
+}
+
+.security-note i {
+    font-size: 20px;
+    color: #2e8b57;
+}
+
+.security-note p {
+    margin: 0;
+    flex: 1;
+}
+
+.cod-info {
+    text-align: center;
+    padding: 15px;
+}
+
+.cod-info h4 {
+    margin: 10px 0 5px;
+    color: #2e8b57;
+}
+
+.cod-info p {
+    margin: 5px 0;
+}
+
+.checkout-summary {
+    background: var(--bg-primary);
+    padding: 15px;
+    border-radius: 12px;
+    margin: 15px 0;
+    max-height: 300px;
+    overflow-y: auto;
+}
+
+.checkout-item {
+    display: flex;
+    justify-content: space-between;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--border-color);
+}
+
+.confirm-order-btn {
+    background: #2e8b57;
+    color: white;
+    border: none;
+    padding: 14px;
+    width: 100%;
+    border-radius: 10px;
+    cursor: pointer;
+    font-weight: bold;
+    font-size: 16px;
+    transition: all 0.3s;
+    margin-top: 10px;
+}
+
+.confirm-order-btn:hover {
+    background: #1e5a3a;
+    transform: translateY(-2px);
+}
+
+/* Dark theme adjustments */
+body.dark-theme .steps {
+    background: #1a2a3a;
+    color: var(--text-primary);
+}
+
+body.dark-theme .security-note {
+    background: #1a2a3a;
+}
+
+body.dark-theme .merchant-info:not(.airtel):not(.mtn) {
+    background: #1a2a3a;
+}
+/* ========== PAYMENT SECTION STYLES ========== */
+
+/* Payment Options */
+.payment-options label {
+    transition: all 0.3s ease;
+    cursor: pointer;
+    user-select: none;
+}
+
+.payment-options label:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+}
+
+.payment-options label input:checked + * {
+    border-color: #2e8b57;
+}
+
+/* Animations */
+@keyframes slideUp {
+    from {
+        transform: translateY(30px);
+        opacity: 0;
+    }
+    to {
+        transform: translateY(0);
+        opacity: 1;
+    }
+}
+
+@keyframes fadeIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+@keyframes spin {
+    to { transform: rotate(360deg); }
+}
+
+/* Checkout Summary */
+.checkout-summary {
+    background: #f8f9fa;
+    padding: 15px;
+    border-radius: 12px;
+    margin: 15px 0;
+    max-height: 300px;
+    overflow-y: auto;
+}
+
+.checkout-item {
+    display: flex;
+    justify-content: space-between;
+    padding: 8px 0;
+    border-bottom: 1px solid #eee;
+}
+
+/* Responsive */
+@media (max-width: 576px) {
+    .payment-options {
+        grid-template-columns: 1fr !important;
+    }
+    
+    #paymentInstructionsModal .modal-content {
+        padding: 20px;
+        margin: 10px;
+    }
+}
+/* Final responsive and keyboard-accessible polish */
+:where(a, button, input, select, textarea):focus-visible {
+    outline: 3px solid #1769aa;
+    outline-offset: 3px;
+}
+
+button, input, select, textarea {
+    font: inherit;
+}
+
+img {
+    max-width: 100%;
+}
+
+.chat-bubble {
+    max-width: min(86%, 34rem);
+    padding: 11px 14px;
+    border-radius: 16px;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+}
+
+.chat-bubble-user {
+    align-self: flex-end;
+    color: #fff;
+    background: #247541;
+    border-bottom-right-radius: 5px;
+}
+
+.chat-bubble-assistant {
+    align-self: flex-start;
+    color: var(--text-primary);
+    background: var(--card-bg);
+    border: 1px solid var(--border-color);
+    border-bottom-left-radius: 5px;
+}
+
+.tracking-help, .tracking-note {
+    max-width: 68ch;
+    margin: 10px auto 18px;
+    color: var(--text-secondary);
+    line-height: 1.6;
+}
+
+.tracking-result-card, .local-order-card, .empty-orders {
+    margin: 16px 0;
+    padding: clamp(16px, 3vw, 24px);
+    color: var(--text-primary);
+    background: var(--card-bg);
+    border: 1px solid var(--border-color);
+    border-radius: 16px;
+    box-shadow: 0 8px 24px rgba(15, 45, 27, .06);
+}
+
+.tracking-result-card h2, .tracking-result-card h3,
+.local-order-card h3, .empty-orders h3 {
+    margin: 0 0 12px;
+    color: var(--text-primary);
+}
+
+.tracking-result-card p, .local-order-card p, .empty-orders p {
+    margin: 8px 0;
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+}
+
+.tracking-result-card ul {
+    margin: 14px 0;
+    padding-left: 22px;
+}
+
+.tracking-result-card li {
+    margin: 7px 0;
+}
+
+.local-order-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+    gap: 16px;
+}
+
+.empty-search-result {
+    grid-column: 1 / -1;
+    padding: 28px;
+    text-align: center;
+    color: var(--text-secondary);
+}
+
+@media (max-width: 768px) {
+    .top-links {
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 8px 14px;
+    }
+
+    .top-links a, .top-links button {
+        min-height: 40px;
+    }
+
+    #chatMessages {
+        height: min(52vh, 380px) !important;
+    }
+}
+
+@media (max-width: 576px) {
+    .container {
+        padding-inline: 14px;
+    }
+
+    .payment-options {
+        grid-template-columns: 1fr !important;
+    }
+
+    .chat-bubble {
+        max-width: 94%;
+    }
+
+    .checkout-summary {
+        max-height: 34vh;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+        scroll-behavior: auto !important;
+        animation-duration: .01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: .01ms !important;
+    }
+}
+
+/* Keep the store navigation usable on narrow screens. */
+.navbar { overflow-x: hidden; }
+.navbar ul { flex-wrap: wrap; white-space: normal; justify-content: center; gap: 8px 16px; }
+@media (max-width: 576px) {
+    .navbar ul { gap: 0 14px; }
+    .navbar a { padding: 11px 0; font-size: 12px; }
+}
+
