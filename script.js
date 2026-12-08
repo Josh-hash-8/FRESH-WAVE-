@@ -1,7 +1,12 @@
-// ========== COMPLETE SCRIPT.JS WITH GUEST ACCESS ==========
+// Product browsing and cart previews work before sign-in; account and order actions use the Sheets service.
 
-// ========== PRODUCT DATABASE (39 PRODUCTS) ==========
-const products = [
+console.log("🌱 Fresh Wave loading...");
+
+// ========== CONFIGURATION ==========
+const GOOGLE_SHEETS_WEB_APP_URL = "https://script.google.com/macros/s/AKfycbzkofnPqZy0u_DfF74BTLN6zu5YuEsMosi-zEr508JGVK0JcK1na5vpD5FMj-f0uAF1jg/exec";
+
+// ========== PRODUCT DATABASE ==========
+let products = [
   {
     id: 1,
     name: "Fresh Tomatoes",
@@ -224,16 +229,6 @@ const products = [
   },
   {
     id: 23,
-    name: "Bananas",
-    price: 5000,
-    salePrice: 4250,
-    category: "fruits",
-    image: "row bananas.jpg",
-    unit: "bunch",
-    onSale: false,
-  },
-  {
-    id: 23,
     name: "Plantains",
     price: 4500,
     salePrice: 3825,
@@ -425,7 +420,7 @@ const faqData = [
     category: "ordering",
     question: "How do I track my order?",
     answer:
-      "Click 'Track Order' in the navigation menu and enter your order number for live tracking with map, distance, and real-time updates.",
+      "Enter your tracking code under Track Order to see the latest payment and delivery status. For immediate help, WhatsApp us with the code.",
   },
   {
     id: 4,
@@ -458,7 +453,7 @@ const faqData = [
     id: 8,
     category: "delivery",
     question: "Is delivery free?",
-    answer: "Free on orders above UGX 50,000. UGX 5,000 fee applies below.",
+    answer: "Free on orders of UGX 50,000 or more. UGX 5,000 fee applies below.",
   },
   {
     id: 9,
@@ -476,15 +471,13 @@ const faqData = [
     id: 11,
     category: "account",
     question: "Do I need an account?",
-    answer:
-      "You can browse as guest, but you need to create an account to place orders and track them.",
+    answer: "Yes. Sign in or create an account with your email before checkout. We send a one-time code; no password is needed.",
   },
   {
     id: 12,
     category: "account",
     question: "How do I create an account?",
-    answer:
-      "Click on 'Account' in the top right corner and select 'Register'. Fill in your details and agree to terms.",
+    answer: "Choose Create account, enter your name, email and phone, then verify the one-time code sent to your email. Sign in before checkout.",
   },
   {
     id: 13,
@@ -496,88 +489,132 @@ const faqData = [
     id: 14,
     category: "general",
     question: "How to contact support?",
-    answer: "WhatsApp: +256 764 496 110, Call: +256 745 942 209",
+    answer:
+      "WhatsApp: +256 764 496 110, Call: +256 745 942 209, Email: wavefresh348@gmail.com",
   },
 ];
 
 // ========== GLOBAL VARIABLES ==========
-let cart = JSON.parse(localStorage.getItem("cart") || "[]");
+function readStoredArray(key){try{const value=JSON.parse(localStorage.getItem(key)||"[]");return Array.isArray(value)?value:[];}catch(_){return[];}}
+let cart = readStoredArray("cart").map(item=>{const product=products.find(p=>p.name===item.name);return product?{name:product.name,price:product.onSale?product.salePrice:product.price,quantity:Math.max(1,Math.min(99,Math.floor(Number(item.quantity)||1)))}:null;}).filter(Boolean);
 let currentUser = null;
 let currentCategory = "all";
-let wishlist = JSON.parse(localStorage.getItem("wishlist") || "[]");
-let slideInterval;
+let wishlist = readStoredArray("wishlist").map(item=>products.find(p=>p.id===Number(item.id))).filter(Boolean).map(p=>({id:p.id,name:p.name,price:p.onSale?p.salePrice:p.price,image:p.image}));
+let slideInterval = null;
 let currentSlide = 0;
 let currentFAQCategory = "all";
+let currentGalleryCategory = "all";
+let selectedPaymentNetwork = null;
 
-// ========== HELPER FUNCTIONS ==========
-function getRiderByAddress(address) {
-  const riderDatabase = {
-    "Kampala Central": {
-      name: "John Mukasa",
-      phone: "0772345678",
-      vehicle: "Motorcycle",
-      plateNumber: "UBC 123M",
-      rating: 4.8,
-      lat: 0.3136,
-      lng: 32.5811,
-      deliveryCount: 1250,
-    },
-    Nakawa: {
-      name: "Sarah Namirembe",
-      phone: "0789456123",
-      vehicle: "Bicycle",
-      plateNumber: "UBG 456K",
-      rating: 4.9,
-      lat: 0.3398,
-      lng: 32.6065,
-      deliveryCount: 890,
-    },
-    Makindye: {
-      name: "Peter Wasswa",
-      phone: "0756123789",
-      vehicle: "Motorcycle",
-      plateNumber: "UBA 789L",
-      rating: 4.7,
-      lat: 0.2872,
-      lng: 32.5928,
-      deliveryCount: 2100,
-    },
+
+// ========== HERO IMAGES ==========
+const heroImages = [
+  "Tomatoes.jpg",
+  "Spinach.jpg",
+  "strawberries.jpg",
+  "mangoes.jpg",
+  "avocado.jpg",
+  "oranges.jpg",
+  "apples.jpg",
+  "grapes.jpg",
+  "Potatoes.jpg",
+  "Onions.jpg",
+];
+
+// ========== NOTIFICATION FUNCTION ==========
+function showNotification(message, type = "success") {
+  const notification = document.createElement("div");
+  notification.className = "notification";
+  notification.setAttribute("role", type === "error" ? "alert" : "status");
+  notification.setAttribute("aria-live", type === "error" ? "assertive" : "polite");
+  const colors = {
+    success: "#2e8b57",
+    error: "#ff6b6b",
+    warning: "#ff9800",
+    info: "#2196F3",
   };
-  const defaultRider = {
-    name: "Fresh Wave Rider",
-    phone: "0764496110",
-    vehicle: "Motorcycle",
-    plateNumber: "FRSH 001",
-    rating: 4.8,
-    lat: 0.347596,
-    lng: 32.58252,
-    deliveryCount: 500,
+  const icons = {
+    success: "fa-check-circle",
+    error: "fa-exclamation-circle",
+    warning: "fa-exclamation-triangle",
+    info: "fa-info-circle",
   };
-  if (!address) return defaultRider;
-  for (const [area, rider] of Object.entries(riderDatabase)) {
-    if (address.toLowerCase().includes(area.toLowerCase())) return rider;
+  notification.style.cssText = `
+        background: ${colors[type] || colors.success};
+        color: white;
+        padding: 12px 20px;
+        border-radius: 10px;
+        position: fixed;
+        bottom: 20px;
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 9999;
+        box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+        font-weight: 500;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        animation: slideIn 0.3s ease;
+    `;
+  const icon = document.createElement("i");
+  icon.className = `fas ${icons[type] || icons.success}`;
+  notification.append(icon, document.createTextNode(String(message)));
+  document.body.appendChild(notification);
+  setTimeout(() => {
+    notification.style.opacity = "0";
+    notification.style.transition = "opacity 0.5s";
+    setTimeout(() => notification.remove(), 500);
+  }, 4000);
+  console.log(`📢 Notification: ${message}`);
+}
+
+function copyToClipboard(text){if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(text).then(()=>showNotification("Copied to clipboard","success")).catch(()=>copyWithFallback(text));}else copyWithFallback(text);}
+function copyWithFallback(text){const area=document.createElement("textarea");area.value=text;area.setAttribute("readonly","");area.style.position="fixed";area.style.opacity="0";document.body.appendChild(area);area.select();const copied=document.execCommand("copy");area.remove();showNotification(copied?"Copied to clipboard":"Could not copy. Please copy the order number manually.",copied?"success":"warning");}
+
+// Google Sheets order form submission (no browser secret).
+function submitOrderToSheets(order){let frame=document.getElementById("freshWaveSheetsFrame");if(!frame){frame=document.createElement("iframe");frame.id=frame.name="freshWaveSheetsFrame";frame.hidden=true;frame.title="Order submission";document.body.appendChild(frame);}const form=document.createElement("form");form.method="POST";form.action=GOOGLE_SHEETS_WEB_APP_URL;form.target=frame.name;form.hidden=true;const fields={action:"placeOrder",table:"Orders",order_number:order.order_number||order.orderNumber,customer_name:order.customer_name||"Guest",customer_phone:order.customer_phone||"",customer_email:order.customer_email||"",total:String(order.total||0),items:JSON.stringify(order.items||[]),payment_method:order.payment_method||"",payment_status:"pending",order_status:"pending",address:order.address||"",transaction_ref:order.transaction_ref||"",delivery_fee:String(order.delivery_fee||0),notes:order.notes||""};Object.entries(fields).forEach(([k,v])=>{let x=document.createElement("input");x.type="hidden";x.name=k;x.value=v;form.appendChild(x);});document.body.appendChild(form);form.submit();setTimeout(()=>form.remove(),1000);return{submitted:true};}
+async function saveToBoth(data,type,identifier){saveToLocalStorage(data,type,identifier);if(type==="order")submitOrderToSheets(data);return data;}
+
+function saveToLocalStorage(data, type, identifier) {
+  if (type === "order") {
+    const orders = readStoredArray("all_orders");
+    // Check if already exists
+    const exists = orders.find(
+      (o) =>
+        (o.order_number || o.orderNumber) ===
+        (data.order_number || data.orderNumber),
+    );
+    if (!exists) {
+      orders.push(data);
+      localStorage.setItem("all_orders", JSON.stringify(orders));
+      console.log("✅ Order saved to localStorage");
+    }
+  } else if (type === "user") {
+    const users = JSON.parse(localStorage.getItem("users") || "[]");
+    const exists = users.find((u) => u.email === data.email);
+    if (!exists) {
+      users.push(data);
+      localStorage.setItem("users", JSON.stringify(users));
+      console.log("✅ User saved to localStorage");
+    }
   }
-  return defaultRider;
 }
 
-function calculateDistance(lat1, lng1, lat2, lng2) {
-  const R = 6371;
-  const dLat = ((lat2 - lat1) * Math.PI) / 180;
-  const dLng = ((lng2 - lng1) * Math.PI) / 180;
-  const a =
-    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-    Math.cos((lat1 * Math.PI) / 180) *
-      Math.cos((lat2 * Math.PI) / 180) *
-      Math.sin(dLng / 2) *
-      Math.sin(dLng / 2);
-  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-  return parseFloat((R * c).toFixed(1));
-}
-
-// ========== AUTHENTICATION FUNCTIONS ==========
+// ========== AUTHENTICATION ==========
 function initializeUserDatabase() {
-  if (!localStorage.getItem("users")) {
-    localStorage.setItem("users", JSON.stringify([]));
+  if (!localStorage.getItem('users')) localStorage.setItem('users', JSON.stringify([]));
+  try {
+    const users = JSON.parse(localStorage.getItem('users') || '[]');
+    const safeUsers = users.map(({ password, ...user }) => user);
+    localStorage.setItem('users', JSON.stringify(safeUsers));
+    const cached = JSON.parse(localStorage.getItem('currentUser') || 'null');
+    if (cached?.password) {
+      delete cached.password;
+      localStorage.setItem('currentUser', JSON.stringify(cached));
+      sessionStorage.setItem('currentUser', JSON.stringify(cached));
+    }
+  } catch (error) {
+    console.warn('Could not clean old local account data:', error);
   }
 }
 
@@ -595,7 +632,6 @@ function updateUserData(updatedUser) {
   currentUser = updatedUser;
   localStorage.setItem("currentUser", JSON.stringify(currentUser));
   sessionStorage.setItem("currentUser", JSON.stringify(currentUser));
-
   let users = JSON.parse(localStorage.getItem("users") || "[]");
   const userIndex = users.findIndex((u) => u.email === updatedUser.email);
   if (userIndex !== -1) {
@@ -604,101 +640,20 @@ function updateUserData(updatedUser) {
   }
 }
 
-function checkLoginStatus() {
-  currentUser = getCurrentUser();
-  updateUserUI();
-  return currentUser !== null;
-}
+function checkLoginStatus(){currentUser=null;updateUserUI();return false;}
 
-// Require login for specific actions
 function requireLogin(actionName) {
   if (!currentUser) {
-    showNotification(`Please login to ${actionName}`, "error");
+    showNotification("Please login to " + actionName, "error");
     showLoginModal();
     return false;
   }
   return true;
 }
 
-function login() {
-  const email = document.getElementById("loginEmail")?.value.trim();
-  const password = document.getElementById("loginPassword")?.value;
-
-  if (!email || !password) {
-    showNotification("Enter email and password", "error");
-    return;
-  }
-
-  let users = JSON.parse(localStorage.getItem("users") || "[]");
-  const user = users.find((u) => u.email === email && u.password === password);
-
-  if (user) {
-    sessionStorage.setItem("currentUser", JSON.stringify(user));
-    currentUser = user;
-    updateUserUI();
-    closeModal();
-    showNotification(`Welcome back ${user.name}!`, "success");
-    location.reload();
-  } else {
-    showNotification("Invalid email or password", "error");
-  }
-}
-
-function register() {
-  const name = document.getElementById("regName")?.value.trim();
-  const email = document.getElementById("regEmail")?.value.trim();
-  const phone = document.getElementById("regPhone")?.value.trim();
-  const password = document.getElementById("regPassword")?.value;
-  const confirmPassword = document.getElementById("regConfirmPassword")?.value;
-  const acceptTerms = document.getElementById("acceptTerms")?.checked;
-
-  if (!name || !email || !phone || !password) {
-    showNotification("Please fill all fields", "error");
-    return;
-  }
-  if (password !== confirmPassword) {
-    showNotification("Passwords do not match", "error");
-    return;
-  }
-  if (password.length < 6) {
-    showNotification("Password must be at least 6 characters", "error");
-    return;
-  }
-  if (!acceptTerms) {
-    showNotification("You must accept the Terms and Conditions", "error");
-    return;
-  }
-
-  let users = JSON.parse(localStorage.getItem("users") || "[]");
-  if (users.find((u) => u.email === email)) {
-    showNotification("Email already registered", "error");
-    return;
-  }
-
-  const newUser = {
-    id: Date.now(),
-    name,
-    email,
-    phone,
-    password,
-    address: "",
-    profileImage: null,
-    joinDate: new Date().toISOString(),
-    themePref: "light",
-    totalOrders: 0,
-    totalSpent: 0,
-  };
-
-  users.push(newUser);
-  localStorage.setItem("users", JSON.stringify(users));
-  sessionStorage.setItem("currentUser", JSON.stringify(newUser));
-  currentUser = newUser;
-  updateUserUI();
-  closeModal();
-  showNotification(`Welcome ${name}!`, "success");
-  location.reload();
-}
-
+// Customer account actions are replaced by the Fresh Wave account service loaded at the end of index.html.
+async function login(){showNotification("Use the sign-in panel to receive a one-time code by email.","info");}
+async function register(){showNotification("Create an account with your email and verify the one-time code.","info");}
 function logout() {
   if (confirm("Are you sure you want to logout?")) {
     currentUser = null;
@@ -706,13 +661,13 @@ function logout() {
     sessionStorage.removeItem("currentUser");
     updateUserUI();
     showNotification("Logged out successfully", "success");
+    location.reload();
   }
 }
 
 // ========== PROFILE FUNCTIONS ==========
 function saveProfile() {
   if (!requireLogin("save profile")) return;
-  if (!currentUser) return;
   currentUser.name = document.getElementById("profileName").value;
   currentUser.phone = document.getElementById("profilePhone").value;
   currentUser.address = document.getElementById("profileAddress").value;
@@ -724,11 +679,9 @@ function saveProfile() {
 
 function saveSecuritySettings() {
   if (!requireLogin("save security settings")) return;
-  if (!currentUser) return;
   const currentPassword = document.getElementById("currentPassword")?.value;
   const newPassword = document.getElementById("newPassword")?.value;
   const confirmPassword = document.getElementById("confirmPassword")?.value;
-
   if (currentPassword && currentPassword !== currentUser.password) {
     showNotification("Current password incorrect", "error");
     return;
@@ -753,7 +706,6 @@ function saveSecuritySettings() {
 
 function savePreferences() {
   if (!requireLogin("save preferences")) return;
-  if (!currentUser) return;
   const themePref = document.getElementById("userThemePref")?.value;
   if (themePref) currentUser.themePref = themePref;
   updateUserData(currentUser);
@@ -782,32 +734,54 @@ function updateUserUI() {
   const nameSpan = document.getElementById("userNameDisplay");
   const infoSec = document.getElementById("userInfoSection");
   const linksSec = document.getElementById("userLinksSection");
-
+  const logoutLink = document.getElementById("logoutLink");
   if (currentUser) {
     if (nameSpan) nameSpan.textContent = currentUser.name.split(" ")[0];
     if (infoSec) infoSec.style.display = "none";
     if (linksSec) linksSec.style.display = "block";
+    if (logoutLink) logoutLink.style.display = "none";
   } else {
     if (nameSpan) nameSpan.textContent = "Account";
     if (infoSec) infoSec.style.display = "block";
-    if (linksSec) linksSec.style.display = "none";
+    if (linksSec) linksSec.style.display = "block";
+    if (logoutLink) logoutLink.style.display = "none";
   }
 }
 
-// ========== BACKGROUND SLIDESHOW ==========
-const heroImages = [
-  "Tomatoes.jpg",
-  "Spinach.jpg",
-  "strawberries.jpg",
-  "mangoes.jpg",
-  "avocado.jpg",
-  "oranges.jpg",
-  "apples.jpg",
-  "grapes.jpg",
-  "Potatoes.jpg",
-  "Onions.jpg",
-];
+// ========== USER MENU TOGGLES ==========
+function toggleUserMenu() {
+  const userMenu = document.getElementById("userMenu");
+  const dropdown = document.getElementById("cartDropdown");
+  if (userMenu) userMenu.classList.toggle("active");
+  if (dropdown) dropdown.classList.remove("active");
+}
 
+function toggleCart() {
+  const dropdown = document.getElementById("cartDropdown");
+  const userMenu = document.getElementById("userMenu");
+  if (dropdown) dropdown.classList.toggle("active");
+  if (userMenu) userMenu.classList.remove("active");
+}
+
+function uploadProfileImage() {
+  document.getElementById("profileImageInput")?.click();
+}
+
+function switchProfileTab(tab) {
+  document.getElementById("profileInfoTab").style.display =
+    tab === "info" ? "block" : "none";
+  document.getElementById("profileSecurityTab").style.display =
+    tab === "security" ? "block" : "none";
+  document.getElementById("profilePrefsTab").style.display =
+    tab === "preferences" ? "block" : "none";
+  const tabs = document.querySelectorAll(".profile-tab");
+  tabs.forEach((t) => t.classList.remove("active"));
+  if (tab === "info") tabs[0]?.classList.add("active");
+  else if (tab === "security") tabs[1]?.classList.add("active");
+  else if (tab === "preferences") tabs[2]?.classList.add("active");
+}
+
+// ========== HERO SLIDESHOW ==========
 function initHeroSlideshow() {
   const slideshowContainer = document.getElementById("heroSlideshow");
   if (!slideshowContainer) return;
@@ -815,9 +789,16 @@ function initHeroSlideshow() {
     const slide = document.createElement("div");
     slide.className = "hero-slide";
     if (index === 0) slide.classList.add("active");
-    slide.style.backgroundImage = `url('${img}')`;
+    slide.style.backgroundImage = "url('" + img + "')";
     slide.style.backgroundSize = "cover";
     slide.style.backgroundPosition = "center";
+    slide.style.width = "100%";
+    slide.style.height = "100%";
+    slide.style.position = "absolute";
+    slide.style.top = "0";
+    slide.style.left = "0";
+    slide.style.opacity = index === 0 ? "1" : "0";
+    slide.style.transition = "opacity 1s ease-in-out";
     slideshowContainer.appendChild(slide);
   });
   startSlideshow();
@@ -828,9 +809,10 @@ function startSlideshow() {
   slideInterval = setInterval(() => {
     const slides = document.querySelectorAll(".hero-slide");
     if (slides.length === 0) return;
-    slides[currentSlide].classList.remove("active");
+    slides.forEach((s) => (s.style.opacity = "0"));
+    slides[currentSlide].style.opacity = "0";
     currentSlide = (currentSlide + 1) % slides.length;
-    slides[currentSlide].classList.add("active");
+    slides[currentSlide].style.opacity = "1";
   }, 4000);
 }
 
@@ -851,13 +833,13 @@ function showFlashSale() {
   document.getElementById("homeSection").style.display = "block";
   document
     .getElementById("flashSaleSection")
-    .scrollIntoView({ behavior: "smooth" });
+    ?.scrollIntoView({ behavior: "smooth" });
   updateActiveNav("navFlashSale");
 }
 function showGallery() {
   hideAllSections();
   document.getElementById("gallerySection").style.display = "block";
-  loadGallery();
+  filterGallery(currentGalleryCategory);
   updateActiveNav("navGallery");
 }
 function showPrices() {
@@ -877,7 +859,6 @@ function showTracking() {
   updateActiveNav("navTracking");
 }
 function showDashboard() {
-  if (!requireLogin("view dashboard")) return;
   hideAllSections();
   document.getElementById("dashboardSection").style.display = "block";
   loadDashboard();
@@ -892,6 +873,8 @@ function showFAQ() {
   hideAllSections();
   document.getElementById("faqSection").style.display = "block";
   loadFAQ();
+  const sharedOrder = new URLSearchParams(window.location.search).get("track");
+  if (sharedOrder) { showTracking(); const trackInput=document.getElementById("trackOrderNumber"); if(trackInput)trackInput.value=sharedOrder; trackOrderAdvanced(); }
   updateActiveNav("navFAQ");
 }
 function showSupport() {
@@ -907,15 +890,9 @@ function showProfile() {
 function closeProfileModal() {
   document.getElementById("profileModal").classList.remove("active");
 }
-function showLoginModal() {
-  showModal("login");
-}
-function showRegisterModal() {
-  showModal("register");
-}
-function closeModal() {
-  document.getElementById("authModal").classList.remove("active");
-}
+function showLoginModal(){showNotification("Sign in with the one-time code sent to your email.","info");}
+function showRegisterModal(){showNotification("Create an account with your email before checkout.","info");}
+function closeModal(){}
 function openAIChat() {
   document.getElementById("aiChatModal").classList.add("active");
 }
@@ -923,14 +900,7 @@ function closeAIChat() {
   document.getElementById("aiChatModal").classList.remove("active");
 }
 
-function showModal(type) {
-  const modal = document.getElementById("authModal");
-  document.getElementById("loginForm").style.display =
-    type === "login" ? "block" : "none";
-  document.getElementById("registerForm").style.display =
-    type === "register" ? "block" : "none";
-  modal.classList.add("active");
-}
+function showModal(){showLoginModal();}
 
 function hideAllSections() {
   const sections = [
@@ -973,35 +943,6 @@ function updateActiveNav(activeId) {
   if (activeEl) activeEl.classList.add("active");
 }
 
-function toggleUserMenu() {
-  const userMenu = document.getElementById("userMenu");
-  const dropdown = document.getElementById("cartDropdown");
-  if (userMenu) userMenu.classList.toggle("active");
-  if (dropdown) dropdown.classList.remove("active");
-}
-function toggleCart() {
-  const dropdown = document.getElementById("cartDropdown");
-  const userMenu = document.getElementById("userMenu");
-  if (dropdown) dropdown.classList.toggle("active");
-  if (userMenu) userMenu.classList.remove("active");
-}
-function uploadProfileImage() {
-  document.getElementById("profileImageInput")?.click();
-}
-function switchProfileTab(tab) {
-  document.getElementById("profileInfoTab").style.display =
-    tab === "info" ? "block" : "none";
-  document.getElementById("profileSecurityTab").style.display =
-    tab === "security" ? "block" : "none";
-  document.getElementById("profilePrefsTab").style.display =
-    tab === "preferences" ? "block" : "none";
-  const tabs = document.querySelectorAll(".profile-tab");
-  tabs.forEach((t) => t.classList.remove("active"));
-  if (tab === "info") tabs[0]?.classList.add("active");
-  else if (tab === "security") tabs[1]?.classList.add("active");
-  else if (tab === "preferences") tabs[2]?.classList.add("active");
-}
-
 // ========== CATEGORY FILTER ==========
 function filterByCategory(category) {
   currentCategory = category;
@@ -1028,21 +969,44 @@ function filterByCategory(category) {
 
 // ========== PRODUCT FUNCTIONS ==========
 function loadGallery() {
-  const galleryProducts = products.filter((p) =>
-    [1, 2, 4, 5, 6, 19, 20, 21, 24, 27, 35].includes(p.id),
-  );
-  const galleryHtml = galleryProducts
+  filterGallery(currentGalleryCategory);
+}
+
+function filterGallery(category) {
+  currentGalleryCategory = category;
+  let filteredProducts = products;
+  if (category !== "all") {
+    filteredProducts = products.filter((p) => p.category === category);
+  }
+  const galleryHtml = filteredProducts
     .map(
-      (p) => `
-        <div class="gallery-item">
-            <img src="${p.image}" onerror="this.src='https://placehold.co/400x250/2e8b57/white?text=${p.name}'">
-            <div class="gallery-caption">${p.name}<br>UGX ${p.price.toLocaleString()}/${p.unit}</div>
-        </div>
-    `,
+      (p) =>
+        '<div class="gallery-item">' +
+        '<img src="' +
+        p.image +
+        '" onerror="this.src=\'https://placehold.co/400x250/2e8b57/white?text=' +
+        p.name +
+        "'\">" +
+        '<div class="gallery-caption"><strong>' +
+        p.name +
+        "</strong><br>UGX " +
+        p.price.toLocaleString() +
+        "/" +
+        p.unit +
+        "</div>" +
+        "</div>",
     )
     .join("");
   const galleryGrid = document.getElementById("galleryGrid");
   if (galleryGrid) galleryGrid.innerHTML = galleryHtml;
+  document.querySelectorAll(".gallery-filter-btn").forEach((btn) => {
+    btn.classList.remove("active");
+    if (
+      btn.textContent.toLowerCase().includes(category) ||
+      (category === "all" && btn.textContent === "All")
+    )
+      btn.classList.add("active");
+  });
 }
 
 function loadPricingTable() {
@@ -1050,11 +1014,20 @@ function loadPricingTable() {
   if (tbody) {
     tbody.innerHTML = products
       .map(
-        (p) => `
-            <tr><td style="font-weight:500">${p.name}</td><td style="text-transform:capitalize">${p.category}</td>
-            <td>UGX ${p.price.toLocaleString()}</td><td style="text-align:center">/${p.unit}</td>
-            <td><button class="buy-now-btn" onclick="addToCart('${p.name}', ${p.price})">Buy</button></td>
-        </tr>`,
+        (p) =>
+          '<tr><td style="font-weight:500">' +
+          p.name +
+          '</td><td style="text-transform:capitalize">' +
+          p.category +
+          "</td><td>UGX " +
+          p.price.toLocaleString() +
+          '</td><td style="text-align:center">/' +
+          p.unit +
+          '</td><td><button class="buy-now-btn" onclick="addToCart(\'' +
+          p.name +
+          "', " +
+          p.price +
+          ')">Buy</button></td></tr>',
       )
       .join("");
   }
@@ -1080,63 +1053,56 @@ function filterProducts() {
     } else {
       grid.innerHTML = filtered
         .map(
-          (p) => `
-                <div class="product-card">
-                    ${p.onSale ? '<div class="sale-badge">-15%</div>' : ""}
-                    <div class="wishlist-heart ${wishlist.some((w) => w.id === p.id) ? "active" : ""}" onclick="toggleWishlist(${p.id}, '${p.name}', ${p.price}, '${p.image}', event)">
-                        <i class="fas fa-heart"></i>
-                    </div>
-                    <img src="${p.image}" onerror="this.src='https://placehold.co/200x150/2e8b57/white?text=${p.name}'">
-                    <h4>${p.name}</h4>
-                    ${p.onSale ? `<div class="old-price">UGX ${p.price.toLocaleString()}</div><div class="sale-price">UGX ${p.salePrice.toLocaleString()}</div>` : `<div class="product-price">UGX ${p.price.toLocaleString()}</div>`}
-                    <button class="add-to-cart-btn" onclick="addToCart('${p.name}', ${p.onSale ? p.salePrice : p.price})">Add to Cart</button>
-                </div>
-            `,
+          (p) =>
+            '<div class="product-card">' +
+            (p.onSale ? '<div class="sale-badge">-15%</div>' : "") +
+            '<div class="wishlist-heart ' +
+            (wishlist.some((w) => w.id === p.id) ? "active" : "") +
+            '" onclick="toggleWishlist(' +
+            p.id +
+            ", '" +
+            p.name +
+            "', " +
+            p.price +
+            ", '" +
+            p.image +
+            '\', event)"><i class="fas fa-heart"></i></div>' +
+            '<img src="' +
+            p.image +
+            '" onerror="this.src=\'https://placehold.co/200x150/2e8b57/white?text=' +
+            p.name +
+            "'\">" +
+            "<h4>" +
+            p.name +
+            "</h4>" +
+            (p.onSale
+              ? '<div class="old-price">UGX ' +
+                p.price.toLocaleString() +
+                '</div><div class="sale-price">UGX ' +
+                p.salePrice.toLocaleString() +
+                "</div>"
+              : '<div class="product-price">UGX ' +
+                p.price.toLocaleString() +
+                "</div>") +
+            '<button class="add-to-cart-btn" onclick="addToCart(\'' +
+            p.name +
+            "', " +
+            (p.onSale ? p.salePrice : p.price) +
+            ')">Add to Cart</button>' +
+            "</div>",
         )
         .join("");
     }
   }
 }
 
-function searchProducts() {
-  const term = document
-    .getElementById("searchInput")
-    ?.value.toLowerCase()
-    .trim();
-  if (!term) {
-    filterProducts();
-    return;
-  }
-  const filtered = products.filter((p) => p.name.toLowerCase().includes(term));
-  const grid = document.getElementById("productsGrid");
-  if (grid) {
-    if (filtered.length === 0) {
-      grid.innerHTML =
-        '<div style="text-align:center; padding:40px;">No products found matching "' +
-        term +
-        '"</div>';
-    } else {
-      grid.innerHTML = filtered
-        .map(
-          (p) => `
-                <div class="product-card">
-                    <img src="${p.image}" onerror="this.src='https://placehold.co/200x150/2e8b57/white?text=${p.name}'">
-                    <h4>${p.name}</h4>
-                    <div class="product-price">UGX ${p.price.toLocaleString()}</div>
-                    <button class="add-to-cart-btn" onclick="addToCart('${p.name}', ${p.price})">Add to Cart</button>
-                </div>
-            `,
-        )
-        .join("");
-    }
-  }
-}
+function searchProducts(){const input=document.getElementById("searchInput"),term=(input?.value||"").trim().toLowerCase();if(!term){filterProducts();return;}const results=products.filter(p=>p.name.toLowerCase().includes(term));const grid=document.getElementById("productsGrid");if(!grid)return;if(!results.length){const empty=document.createElement("p");empty.className="empty-search-result";empty.textContent="No products found for “"+(input?.value||"").trim()+"”. Try another search.";grid.replaceChildren(empty);return;}grid.innerHTML=results.map(p=>{const price=p.onSale?p.salePrice:p.price;return '<article class="product-card">'+(p.onSale?'<div class="sale-badge">Sale</div>':'')+'<img src="'+p.image+'" alt="'+p.name+'" loading="lazy"><h4>'+p.name+'</h4><div class="product-price">UGX '+Number(price).toLocaleString()+' / '+p.unit+'</div><button class="add-to-cart-btn" type="button" onclick="addToCart(\''+p.name+'\')">Add to Cart</button></article>';}).join("");}
 
 function updatePriceValue() {
   const filter = document.getElementById("priceFilter");
   const value = document.getElementById("priceValue");
   if (filter && value) {
-    value.textContent = `UGX ${parseInt(filter.value).toLocaleString()}`;
+    value.textContent = "UGX " + parseInt(filter.value).toLocaleString();
     filterProducts();
   }
 }
@@ -1147,15 +1113,15 @@ function clearFilters() {
   updatePriceValue();
 }
 
-// ========== CART FUNCTIONS (Require Login) ==========
+// ========== CART FUNCTIONS ==========
 function addToCart(name, price) {
-  if (!requireLogin("add items to cart")) return;
+
   const existing = cart.find((i) => i.name === name);
   if (existing) existing.quantity += 1;
   else cart.push({ name, price, quantity: 1 });
   localStorage.setItem("cart", JSON.stringify(cart));
   updateCartUI();
-  showNotification(`${name} added to cart!`, "success");
+  showNotification(name + " added to cart!", "success");
 }
 
 function updateCartUI() {
@@ -1174,34 +1140,44 @@ function updateCartUI() {
     } else {
       itemsDiv.innerHTML = cart
         .map(
-          (i) => `
-                <div class="cart-item">
-                    <div class="cart-item-info">
-                        <div class="cart-item-title">${i.name}</div>
-                        <div class="cart-item-price">UGX ${i.price.toLocaleString()}</div>
-                    </div>
-                    <div class="cart-item-quantity">
-                        <button onclick="updateQty('${i.name}', -1)">-</button>
-                        <span>${i.quantity}</span>
-                        <button onclick="updateQty('${i.name}', 1)">+</button>
-                        <button onclick="removeFromCart('${i.name}')" style="background:#ff6b6b; color:white;">🗑</button>
-                    </div>
-                </div>
-            `,
+          (i) =>
+            '<div class="cart-item">' +
+            '<div class="cart-item-info"><div class="cart-item-title">' +
+            i.name +
+            '</div><div class="cart-item-price">UGX ' +
+            i.price.toLocaleString() +
+            "</div></div>" +
+            '<div class="cart-item-quantity">' +
+            "<button onclick=\"updateQty('" +
+            i.name +
+            "', -1)\">-</button>" +
+            "<span>" +
+            i.quantity +
+            "</span>" +
+            "<button onclick=\"updateQty('" +
+            i.name +
+            "', 1)\">+</button>" +
+            "<button onclick=\"removeFromCart('" +
+            i.name +
+            '\')" style="background:#ff6b6b; color:white; border:none; border-radius:50%; width:28px; height:28px; cursor:pointer;">🗑</button>' +
+            "</div>" +
+            "</div>",
         )
         .join("");
     }
   }
 
-  const minOrder = 10000;
+  const freeDeliveryThreshold = 50000;
   const fill = document.getElementById("minOrderFill");
   const msg = document.getElementById("minOrderMessage");
-  if (fill) fill.style.width = `${Math.min((total / minOrder) * 100, 100)}%`;
+  if (fill) fill.style.width = Math.min((total / freeDeliveryThreshold) * 100, 100) + "%";
   if (msg)
     msg.textContent =
-      total >= minOrder
-        ? "✓ Minimum order reached! Ready for delivery."
-        : `Add UGX ${(minOrder - total).toLocaleString()} more for delivery`;
+      total >= freeDeliveryThreshold
+        ? "Free delivery unlocked!"
+        : "Add UGX " +
+          (freeDeliveryThreshold - total).toLocaleString() +
+          " for free delivery. Delivery below that is UGX 5,000.";
 }
 
 function updateQty(name, delta) {
@@ -1221,7 +1197,7 @@ function removeFromCart(name) {
 }
 
 function goToCheckout() {
-  if (!requireLogin("checkout")) return;
+
   if (cart.length === 0) {
     showNotification("Cart is empty!", "error");
     return;
@@ -1229,261 +1205,499 @@ function goToCheckout() {
   const total = cart.reduce((s, i) => s + i.price * i.quantity, 0);
   const summaryDiv = document.getElementById("checkoutSummary");
   if (summaryDiv) {
-    summaryDiv.innerHTML = `
-            <h4>Order Summary</h4>
-            ${cart.map((i) => `<div class="checkout-item"><span>${i.name} x${i.quantity}</span><span>UGX ${(i.price * i.quantity).toLocaleString()}</span></div>`).join("")}
-            <div class="checkout-item" style="font-weight:bold; border-top:2px solid #2e8b57; margin-top:10px; padding-top:10px;">
-                <span>Total:</span><span>UGX ${total.toLocaleString()}</span>
-            </div>
-        `;
+    summaryDiv.innerHTML =
+      "<h4>Order Summary</h4>" +
+      cart
+        .map(
+          (i) =>
+            '<div class="checkout-item"><span>' +
+            i.name +
+            " x" +
+            i.quantity +
+            "</span><span>UGX " +
+            (i.price * i.quantity).toLocaleString() +
+            "</span></div>",
+        )
+        .join("") +
+      '<div class="checkout-item" style="font-weight:bold; border-top:2px solid #2e8b57; margin-top:10px; padding-top:10px;"><span>Total:</span><span>UGX ' +
+      total.toLocaleString() +
+      "</span></div>";
   }
-  const airtelStepAmount = document.getElementById("airtelStepAmount");
-  const mtnStepAmount = document.getElementById("mtnStepAmount");
-  const airtelCartTotal = document.getElementById("airtelCartTotal");
-  const mtnCartTotal = document.getElementById("mtnCartTotal");
-  const codAmount = document.getElementById("codAmount");
-  const finalTotal = document.getElementById("finalTotal");
-  if (airtelStepAmount)
-    airtelStepAmount.textContent = `UGX ${total.toLocaleString()}`;
-  if (mtnStepAmount)
-    mtnStepAmount.textContent = `UGX ${total.toLocaleString()}`;
-  if (airtelCartTotal) airtelCartTotal.textContent = total.toLocaleString();
-  if (mtnCartTotal) mtnCartTotal.textContent = total.toLocaleString();
-  if (codAmount) codAmount.textContent = total.toLocaleString();
-  if (finalTotal) finalTotal.textContent = `UGX ${total.toLocaleString()}`;
-  const modal = document.getElementById("checkoutModal");
-  if (modal) modal.classList.add("active");
+  document.getElementById("checkoutModal").classList.add("active");
 }
 
-function togglePaymentFields() {
-  const selected = document.querySelector(
-    'input[name="paymentMethod"]:checked',
-  )?.value;
-  const airtelSection = document.getElementById("airtelPaymentSection");
-  const mtnSection = document.getElementById("mtnPaymentSection");
-  const codSection = document.getElementById("codPaymentSection");
-  if (airtelSection)
-    airtelSection.style.display = selected === "airtel" ? "block" : "none";
-  if (mtnSection)
-    mtnSection.style.display = selected === "mtn" ? "block" : "none";
-  if (codSection)
-    codSection.style.display = selected === "cod" ? "block" : "none";
+function closeCheckoutModal() {
+  document.getElementById("checkoutModal").classList.remove("active");
 }
 
-function copyToClipboard(text) {
-  navigator.clipboard.writeText(text);
-  showNotification("Copied!", "success");
-}
-
-function confirmOrder() {
-  if (!requireLogin("place an order")) return;
-
+// ========== PAYMENT METHOD SELECTION ==========
+async function confirmOrder() {
   const address = document.getElementById("deliveryAddressInput")?.value.trim();
+  const customerName=document.getElementById("checkoutCustomerName")?.value.trim();
+  const customerPhone=document.getElementById("checkoutCustomerPhone")?.value.trim();
+  const customerEmail=document.getElementById("checkoutCustomerEmail")?.value.trim()||"";
+  if(!customerName||!customerPhone){showNotification("Enter your name and contact phone","error");return;}
+  if(!/^(0[7-9][0-9]{8}|[7-9][0-9]{8})$/.test(customerPhone)){showNotification("Enter a valid Ugandan contact number","error");return;}
   if (!address) {
     showNotification("Enter delivery address", "error");
     return;
   }
 
-  const paymentMethodRadio = document.querySelector(
-    'input[name="paymentMethod"]:checked',
-  );
-  if (!paymentMethodRadio) {
+  if (!selectedPaymentNetwork) {
     showNotification("Select payment method", "error");
     return;
   }
-  const paymentMethod = paymentMethodRadio.value;
 
-  const cartTotal = cart.reduce((s, i) => s + i.price * i.quantity, 0);
-  const orderNumber = "ORD-" + Math.floor(Math.random() * 90000 + 10000);
-  const orderDate = new Date().toLocaleString();
+  const subtotal = cart.reduce((s, i) => s + i.price * i.quantity, 0);
+  const deliveryFee = subtotal >= 50000 ? 0 : 5000;
+  const cartTotal = subtotal + deliveryFee;
+  const orderNumber = "ORD-" + String(Date.now()).slice(-7) + Math.floor(Math.random() * 90 + 10);
 
-  let customerPhone = "";
-  let transactionRef = "";
-  let amountPaid = 0;
-
-  if (paymentMethod === "airtel") {
-    customerPhone = document.getElementById("airtelPhoneNumber")?.value.trim();
-    transactionRef = document
-      .getElementById("airtelTransactionReference")
+  if (selectedPaymentNetwork === "cod") {
+    await processCodOrder(orderNumber, address, cartTotal, { customerName, customerPhone, customerEmail });
+  } else {
+    const phoneNumber = document
+      .getElementById("manualMobileMoneyPhone")
       ?.value.trim();
-    amountPaid =
-      parseFloat(document.getElementById("airtelAmountPaid")?.value) || 0;
-    if (!customerPhone) {
-      showNotification("Enter Airtel number", "error");
+    if (!phoneNumber) {
+      showNotification("Enter your mobile money number", "error");
       return;
     }
-    if (!transactionRef) {
-      showNotification("Enter transaction reference", "error");
-      return;
-    }
-    if (amountPaid !== cartTotal) {
+    const phoneRegex = /^(0[7-9][0-9]{8}|[7-9][0-9]{8})$/;
+    if (!phoneRegex.test(phoneNumber)) {
       showNotification(
-        `Amount mismatch! Total is UGX ${cartTotal.toLocaleString()}`,
+        "Enter a valid phone number (e.g., 0771234567)",
         "error",
       );
       return;
     }
-  } else if (paymentMethod === "mtn") {
-    customerPhone = document.getElementById("mtnPhoneNumber")?.value.trim();
-    transactionRef = document
-      .getElementById("mtnTransactionReference")
-      ?.value.trim();
-    amountPaid =
-      parseFloat(document.getElementById("mtnAmountPaid")?.value) || 0;
-    if (!customerPhone) {
-      showNotification("Enter MTN number", "error");
-      return;
-    }
-    if (!transactionRef) {
-      showNotification("Enter transaction reference", "error");
-      return;
-    }
-    if (amountPaid !== cartTotal) {
-      showNotification(
-        `Amount mismatch! Total is UGX ${cartTotal.toLocaleString()}`,
-        "error",
-      );
-      return;
-    }
-  } else if (paymentMethod === "cod") {
-    customerPhone = currentUser?.phone || "";
-    transactionRef = "COD-" + Date.now();
-    amountPaid = cartTotal;
+    sessionStorage.setItem(
+      "pendingOrder",
+      JSON.stringify({
+        orderNumber: orderNumber,
+        subtotal: subtotal,
+        deliveryFee: deliveryFee,
+        total: cartTotal,
+        address: address,
+        items: [...cart],
+        customerPhone, payerPhone: phoneNumber, customerName, customerEmail,
+      }),
+    );
+    showPaymentInstructions(orderNumber, address, cartTotal, phoneNumber);
   }
+}
 
+async function processCodOrder(orderNumber, address, cartTotal, customer = {}) {
   const order = {
-    orderNumber,
+    order_number: orderNumber,
+    subtotal: cart.reduce((s, i) => s + i.price * i.quantity, 0),
+    delivery_fee: Math.max(0, cartTotal - cart.reduce((s, i) => s + i.price * i.quantity, 0)),
     total: cartTotal,
-    address,
-    paymentMethod:
-      paymentMethod === "airtel"
-        ? "Airtel Money"
-        : paymentMethod === "mtn"
-          ? "MTN Mobile Money"
-          : "Cash on Delivery",
+    address: address,
+    payment_method: "Cash on Delivery",
     items: [...cart],
-    date: orderDate,
-    status: "confirmed",
-    deliveryStatus: "confirmed",
-    customerPhone,
-    transactionRef,
-    amountPaid,
+    date: new Date().toLocaleString(),
+    order_status: "pending",
+    payment_status: "pending",
+    customer_phone: customer.customerPhone || "",
+    customer_name: customer.customerName || "Guest",
+    customer_email: customer.customerEmail || "",
+    created_at: new Date().toISOString(),
   };
 
-  const userOrders = JSON.parse(
-    localStorage.getItem(`orders_${currentUser.email}`) || "[]",
-  );
-  userOrders.push(order);
-  localStorage.setItem(
-    `orders_${currentUser.email}`,
-    JSON.stringify(userOrders),
-  );
-
-  const allOrders = JSON.parse(localStorage.getItem("all_orders") || "[]");
-  allOrders.push({
-    ...order,
-    customerEmail: currentUser.email,
-    customerName: currentUser.name,
-  });
-  localStorage.setItem("all_orders", JSON.stringify(allOrders));
-
-  if (currentUser) {
-    currentUser.totalOrders = (currentUser.totalOrders || 0) + 1;
-    currentUser.totalSpent = (currentUser.totalSpent || 0) + cartTotal;
-    updateUserData(currentUser);
+  // Save locally and submit order to Google Sheets.
+  try {
+    await saveToBoth(order, "order", orderNumber);
+  } catch (error) {
+    showNotification("Could not submit order: " + error.message, "error");
+    return;
   }
 
+  // Clear cart
   cart = [];
   localStorage.setItem("cart", JSON.stringify(cart));
   updateCartUI();
 
-  showNotification(`Order #${orderNumber} confirmed!`, "success");
+  showNotification("Order request sent. Fresh Wave will confirm it by phone.", "success");
   closeCheckoutModal();
+  showOrderSuccessModal(orderNumber, cartTotal);
+}
 
-  const paymentModal = document.getElementById("paymentConfirmationModal");
-  if (paymentModal) {
-    const confirmTitle = document.getElementById("confirmationTitle");
-    const confirmMsg = document.getElementById("confirmationMessage");
-    if (confirmTitle) confirmTitle.textContent = "✅ ORDER CONFIRMED!";
-    if (confirmMsg)
-      confirmMsg.innerHTML = `Order #${orderNumber}<br>Total: UGX ${cartTotal.toLocaleString()}<br>Delivery: 1-2 hours`;
-    paymentModal.classList.add("active");
-    setTimeout(() => paymentModal.classList.remove("active"), 4000);
+function showOrderSuccessModal(orderNumber, total) {
+  const title = document.getElementById('confirmationTitle');
+  const message = document.getElementById('confirmationMessage');
+  if (title) title.textContent = 'Order request sent';
+  if (message) {
+    const manualPayment = selectedPaymentNetwork === 'airtel' || selectedPaymentNetwork === 'mtn';
+    message.textContent = manualPayment
+      ? `Order #${orderNumber} request was sent. Fresh Wave will confirm it. Payment is checked manually. Total: UGX ${Number(total || 0).toLocaleString()}.`
+      : `Order #${orderNumber} request was sent. Fresh Wave will confirm it. Cash is due on delivery. Total: UGX ${Number(total || 0).toLocaleString()}.`;
   }
+  document.getElementById('paymentConfirmationModal')?.classList.add('active');
 }
 
-function closeCheckoutModal() {
-  const modal = document.getElementById("checkoutModal");
-  if (modal) modal.classList.remove("active");
-}
 function closePaymentConfirmationModal() {
-  const modal = document.getElementById("paymentConfirmationModal");
-  if (modal) modal.classList.remove("active");
+  document.getElementById('paymentConfirmationModal')?.classList.remove('active');
+}
+function saveOrderToDatabase(order) {
+  // Already handled by saveToBoth()
 }
 
-function loadDashboard() {
-  if (!currentUser) {
-    const dashboardContent = document.getElementById("dashboardContent");
-    if (dashboardContent) {
-      dashboardContent.innerHTML =
-        '<p style="text-align:center; padding:40px;">Please login to view your dashboard</p><button onclick="showLoginModal()" style="background:#2e8b57; color:white; border:none; padding:12px 25px; border-radius:25px; cursor:pointer;">Login</button>';
+// ========== UPDATED PAYMENT SELECTION ==========
+function selectPaymentMethod(network) {
+    console.log("💳 Payment method selected:", network);
+    selectedPaymentNetwork = network;
+    
+    const manualMobileMoneySection = document.getElementById("manualMobileMoneySection");
+    const codSection = document.getElementById("codPaymentSection");
+    const paymentLabels = document.querySelectorAll('.payment-options label');
+    
+    // Reset all labels
+    paymentLabels.forEach(label => {
+        label.style.borderColor = '#ddd';
+        label.style.background = 'white';
+        label.style.transform = 'scale(1)';
+    });
+    
+    // Hide all sections
+    if (codSection) codSection.style.display = "none";
+    if (manualMobileMoneySection) manualMobileMoneySection.style.display = "none";
+    
+    if (network === 'airtel' || network === 'mtn') {
+        // Show mobile money section
+        if (manualMobileMoneySection) manualMobileMoneySection.style.display = "block";
+        
+        // Update badge
+        const badge = document.getElementById("manualMobileMoneyNetworkBadge");
+        if (badge) {
+            if (network === 'airtel') {
+                badge.className = "merchant-info airtel";
+                badge.style.background = "linear-gradient(135deg, #E31E24, #c4181e)";
+                badge.style.color = "white";
+                badge.innerHTML = `
+                    <i class="fas fa-mobile-alt" style="font-size: 36px; display: block; margin-bottom: 5px;"></i>
+                    <h4 style="margin: 0; color: white;">Pay with Airtel Money</h4>
+                    <p style="margin: 3px 0 0; font-size: 12px; opacity: 0.9;">Till Number: 7104763</p>
+                `;
+            } else {
+                badge.className = "merchant-info mtn";
+                badge.style.background = "linear-gradient(135deg, #FFCC00, #e6b800)";
+                badge.style.color = "#1a1a2e";
+                badge.innerHTML = `
+                    <i class="fas fa-mobile-alt" style="font-size: 36px; display: block; margin-bottom: 5px;"></i>
+                    <h4 style="margin: 0; color: #1a1a2e;">Pay with MTN Mobile Money</h4>
+                    <p style="margin: 3px 0 0; font-size: 12px; opacity: 0.8;">Merchant Number: 61967992</p>
+                `;
+            }
+        }
+        
+        // Highlight selected label
+        const selectedLabel = document.querySelector(`.payment-options label input[value="${network}"]`)?.parentElement;
+        if (selectedLabel) {
+            selectedLabel.style.borderColor = network === 'airtel' ? '#E31E24' : '#FFCC00';
+            selectedLabel.style.background = network === 'airtel' ? '#fff5f5' : '#fffde7';
+            selectedLabel.style.transform = 'scale(1.02)';
+        }
+        
+        // Update order summary with delivery fee
+        updateOrderSummary();
+        
+    } else if (network === 'cod') {
+        // Show COD section
+        if (codSection) codSection.style.display = "block";
+        if (manualMobileMoneySection) manualMobileMoneySection.style.display = "none";
+        
+        // Highlight selected label
+        const selectedLabel = document.querySelector('.payment-options label input[value="cod"]')?.parentElement;
+        if (selectedLabel) {
+            selectedLabel.style.borderColor = '#2e8b57';
+            selectedLabel.style.background = '#e8f5e9';
+            selectedLabel.style.transform = 'scale(1.02)';
+        }
+        
+        // Update order summary with delivery fee
+        updateOrderSummary();
     }
-    return;
-  }
-  const orders = JSON.parse(
-    localStorage.getItem(`orders_${currentUser.email}`) || "[]",
-  );
-  const totalSpent = orders.reduce((s, o) => s + (o.total || 0), 0);
-  let ordersHtml = "";
-  if (orders.length === 0) {
-    ordersHtml = "<p>No orders yet. Start shopping!</p>";
-  } else {
-    ordersHtml = orders
-      .map(
-        (order) => `
-            <div style="background: white; padding: 15px; border-radius: 10px; margin-bottom: 10px; border-left: 4px solid ${order.status === "delivered" ? "#2e8b57" : order.status === "cancelled" ? "#ff6b6b" : "#2196F3"};">
-                <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
-                    <strong>Order #${order.orderNumber}</strong>
-                    <span style="background: ${order.status === "delivered" ? "#2e8b57" : order.status === "cancelled" ? "#ff6b6b" : "#2196F3"}; color: white; padding: 4px 12px; border-radius: 20px; font-size: 12px;">${order.status || "Confirmed"}</span>
+}
+
+// ========== UPDATE ORDER SUMMARY ==========
+function updateOrderSummary() {
+    const total = cart.reduce((s, i) => s + i.price * i.quantity, 0);
+    const deliveryFee = total >= 50000 ? 0 : 5000;
+    const grandTotal = total + deliveryFee;
+    
+    document.getElementById('orderSubtotal').textContent = `UGX ${total.toLocaleString()}`;
+    document.getElementById('orderDeliveryFee').textContent = deliveryFee === 0 ? 'Free' : `UGX ${deliveryFee.toLocaleString()}`;
+    document.getElementById('finalTotal').textContent = `UGX ${grandTotal.toLocaleString()}`;
+    
+    // Also update the checkout summary if it exists
+    const summaryDiv = document.getElementById("checkoutSummary");
+    if (summaryDiv) {
+        summaryDiv.innerHTML = `
+            <h4 style="margin: 0 0 10px; color: #2e8b57;">Order Summary</h4>
+            ${cart.map(i => `
+                <div class="checkout-item" style="display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid #eee;">
+                    <span>${i.name} x${i.quantity}</span>
+                    <span style="font-weight: 500;">UGX ${(i.price * i.quantity).toLocaleString()}</span>
                 </div>
-                <div style="margin-top: 8px; color: #666; font-size: 13px;">
-                    <div>📅 Date: ${order.date}</div>
-                    <div>💰 Total: UGX ${(order.total || 0).toLocaleString()}</div>
-                    <div>💳 Payment: ${order.paymentMethod}</div>
-                </div>
-                <div style="margin-top: 12px; display: flex; gap: 10px; flex-wrap: wrap;">
-                    <button onclick="trackOrder('${order.orderNumber}')" style="background: #2196F3; color: white; border: none; padding: 6px 15px; border-radius: 20px; cursor: pointer;">
-                        <i class="fas fa-map-marker-alt"></i> Track Order
-                    </button>
-                    <button onclick="reorderOrder('${order.orderNumber}')" style="background: #2e8b57; color: white; border: none; padding: 6px 15px; border-radius: 20px; cursor: pointer;">
-                        <i class="fas fa-redo"></i> Reorder
-                    </button>
-                </div>
+            `).join('')}
+            <div style="display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid #eee; font-size: 13px; color: #666;">
+                <span>Delivery Fee:</span>
+                <span>${deliveryFee === 0 ? 'Free' : `UGX ${deliveryFee.toLocaleString()}`}</span>
             </div>
-        `,
-      )
-      .join("");
-  }
-  const dashboardContent = document.getElementById("dashboardContent");
-  if (dashboardContent) {
-    dashboardContent.innerHTML = `
-            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(200px,1fr)); gap:20px; margin-bottom:30px;">
-                <div style="background: white; padding:25px; border-radius:15px; text-align:center;"><i class="fas fa-shopping-bag" style="font-size:40px; color:#2e8b57;"></i><h2>${orders.length}</h2><p>Total Orders</p></div>
-                <div style="background: white; padding:25px; border-radius:15px; text-align:center;"><i class="fas fa-check-circle" style="font-size:40px; color:#2e8b57;"></i><h2>${orders.filter((o) => o.status === "delivered").length}</h2><p>Delivered</p></div>
-                <div style="background: white; padding:25px; border-radius:15px; text-align:center;"><i class="fas fa-gem" style="font-size:40px; color:#2e8b57;"></i><h2>UGX ${totalSpent.toLocaleString()}</h2><p>Total Spent</p></div>
-                <div style="background: white; padding:25px; border-radius:15px; text-align:center;"><i class="fas fa-trophy" style="font-size:40px; color:#ff9800;"></i><h2>${currentUser.totalOrders || 0}</h2><p>Lifetime Orders</p></div>
-            </div>
-            <h3><i class="fas fa-history"></i> Order History</h3>
-            ${ordersHtml}
-            <div style="margin-top: 20px; text-align: center;">
-                <button onclick="showProducts()" style="background: #2e8b57; color: white; border: none; padding: 12px 25px; border-radius: 25px; cursor: pointer;">
-                    <i class="fas fa-shopping-cart"></i> Continue Shopping
-                </button>
+            <div style="display: flex; justify-content: space-between; padding: 10px 0; font-weight: bold; font-size: 16px; border-top: 2px solid #2e8b57; margin-top: 5px;">
+                <span>Total:</span>
+                <span style="color: #2e8b57;">UGX ${grandTotal.toLocaleString()}</span>
             </div>
         `;
-  }
+    }
 }
 
+// ========== DETAILED PAYMENT INSTRUCTIONS MODAL ==========
+async function confirmPaymentAndCompleteOrder(){
+ const transactionRef=document.getElementById("transactionReferenceInput")?.value.trim()||"";
+ if(transactionRef.length<3){showNotification("Enter the transaction reference from your phone","error");document.getElementById("transactionReferenceInput")?.focus();return;}
+ let pendingOrder;try{pendingOrder=JSON.parse(sessionStorage.getItem("pendingOrder")||"null");}catch(_){pendingOrder=null;}
+ if(!pendingOrder||!Array.isArray(pendingOrder.items)||!pendingOrder.items.length){showNotification("Your checkout details are missing. Please start checkout again.","error");closePaymentInstructionsModal();return;}
+ showProcessingModal("Sending your order request...");
+ const order={order_number:pendingOrder.orderNumber,customer_name:pendingOrder.customerName||"Guest",customer_phone:pendingOrder.customerPhone||"",customer_email:pendingOrder.customerEmail||"",total:Number(pendingOrder.total)||0,items:pendingOrder.items.map(item=>({name:item.name,price:Number(item.price)||0,quantity:Number(item.quantity)||1})),payment_method:selectedPaymentNetwork==="airtel"?"Airtel Money":"MTN Mobile Money",payment_status:"pending",order_status:"pending",address:pendingOrder.address||"",transaction_ref:transactionRef,delivery_fee:Number(pendingOrder.deliveryFee)||0,created_at:new Date().toISOString(),updated_at:new Date().toISOString(),notes:"Mobile money payment reference supplied; verify manually."};
+ try{await saveOrderToBoth(order);cart=[];localStorage.setItem("cart","[]");updateCartUI();closeCheckoutModal();closeProcessingModal();closePaymentInstructionsModal();sessionStorage.removeItem("pendingOrder");showNotification("Order request sent. Fresh Wave will confirm it and check payment manually.","success");showOrderSuccessModal(order.order_number,order.total);}
+ catch(error){closeProcessingModal();showNotification("Could not send the order request. Please contact Fresh Wave with your order number.","error");console.error("Order request error",error);}
+}
+
+async function saveOrderToBoth(order) {
+  saveToLocalStorage(order, "order", order.order_number || order.orderNumber);
+  return submitOrderToSheets(order);
+}
+// ========== FIXED: SHOW PROCESSING MODAL ==========
+function showProcessingModal(message = "Processing your order...") {
+    // Remove existing modal
+    const existingModal = document.getElementById('processingModal');
+    if (existingModal) existingModal.remove();
+    
+    const modalHtml = `
+        <div id="processingModal" style="position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.7); z-index: 30000; display: flex; align-items: center; justify-content: center; backdrop-filter: blur(3px);">
+            <div style="background: white; max-width: 400px; width: 90%; border-radius: 20px; padding: 40px; text-align: center;">
+                <div style="width: 70px; height: 70px; border: 4px solid #2e8b57; border-top-color: transparent; border-radius: 50%; margin: 0 auto 20px; animation: spin 1s linear infinite;"></div>
+                <h3 style="color: #2e8b57; margin-bottom: 10px;">Processing</h3>
+                <p style="color: #666;">${message}</p>
+                <p style="color: #999; font-size: 12px; margin-top: 10px;">Please wait... This may take a moment.</p>
+            </div>
+        </div>
+    `;
+    
+    const modalDiv = document.createElement('div');
+    modalDiv.innerHTML = modalHtml;
+    document.body.appendChild(modalDiv);
+}
+
+function closeProcessingModal() {
+    const modal = document.getElementById('processingModal');
+    if (modal) modal.remove();
+}
+
+// ========== FIXED: PAYMENT INSTRUCTIONS MODAL ==========
+function escapeHTML(value){return String(value??"").replace(/[&<>"\']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","\'":"&#39;"}[ch]));}
+function showPaymentInstructions(orderNumber, address, cartTotal, phoneNumber) {
+    const safeOrderNumber=escapeHTML(orderNumber),safeAddress=escapeHTML(address),safePhone=escapeHTML(phoneNumber);
+    console.log("📱 Showing payment instructions...");
+    const subtotal = cart.reduce((s, i) => s + i.price * i.quantity, 0);
+    const deliveryFee = Math.max(0, cartTotal - subtotal);
+    
+    const isAirtel = selectedPaymentNetwork === 'airtel';
+    const tillNumber = isAirtel ? "7104763" : "61967992";
+    const networkName = isAirtel ? "AIRTEL MONEY" : "MTN MOBILE MONEY";
+    const networkColor = isAirtel ? "#E31E24" : "#FFCC00";
+    const ussdCode = isAirtel ? "*185#" : "*165#";
+    const networkLogo = isAirtel ? "📱" : "💰";
+    
+    // Store order data in session for recovery
+    const orderData = {
+        orderNumber: orderNumber,
+        subtotal: subtotal,
+        deliveryFee: deliveryFee,
+        total: cartTotal,
+        address: address,
+        items: [...cart],
+        customerPhone: document.getElementById("checkoutCustomerPhone")?.value.trim() || "",
+        payerPhone: phoneNumber,
+        customerName: document.getElementById("checkoutCustomerName")?.value.trim() || "Guest",
+        customerEmail: document.getElementById("checkoutCustomerEmail")?.value.trim() || ""
+    };
+    sessionStorage.setItem('pendingOrder', JSON.stringify(orderData));
+    console.log("💾 Order data stored in session:", orderData);
+    
+    const modalHtml = `
+        <div id="paymentInstructionsModal" style="position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.9); z-index: 20000; display: flex; align-items: center; justify-content: center; backdrop-filter: blur(8px);">
+            <div style="background: white; max-width: 550px; width: 95%; border-radius: 25px; padding: 30px; text-align: center; max-height: 90vh; overflow-y: auto; box-shadow: 0 20px 60px rgba(0,0,0,0.5);">
+                
+                <!-- Header -->
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+                    <div style="display: flex; align-items: center; gap: 12px;">
+                        <span style="font-size: 40px;">${networkLogo}</span>
+                        <div style="text-align: left;">
+                            <h2 style="color: ${networkColor}; margin: 0; font-size: 22px;">${networkName}</h2>
+                            <p style="color: #666; margin: 2px 0 0; font-size: 13px;">Complete your payment</p>
+                        </div>
+                    </div>
+                    <button onclick="closePaymentInstructionsModal()" 
+                            style="background: none; border: none; font-size: 28px; cursor: pointer; color: #999; transition: color 0.3s;">
+                        &times;
+                    </button>
+                </div>
+                
+                <!-- Order Summary -->
+                <div style="background: ${isAirtel ? '#fff5f5' : '#fffde7'}; padding: 15px; border-radius: 12px; margin-bottom: 20px; border: 1px solid ${networkColor}30;">
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; text-align: left;">
+                        <div>
+                            <span style="font-size: 12px; color: #666;">Order Number</span>
+                            <p style="font-weight: 600; margin: 2px 0; font-size: 14px;">${safeOrderNumber}</p>
+                        </div>
+                        <div style="text-align: right;">
+                            <span style="font-size: 12px; color: #666;">Amount to Pay</span>
+                            <p style="font-weight: 700; margin: 2px 0; font-size: 20px; color: ${networkColor};">UGX ${cartTotal.toLocaleString()}</p>
+                        </div>
+                        <div style="grid-column: span 2;">
+                            <span style="font-size: 12px; color: #666;">Delivery Address</span>
+                            <p style="margin: 2px 0; font-size: 13px;">${safeAddress}</p>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Payment Details -->
+                <div style="background: white; padding: 20px; border-radius: 15px; margin: 15px 0; border: 2px dashed ${networkColor};">
+                    <p style="font-size: 13px; color: #666; margin: 0 0 5px;">
+                        <i class="fas fa-arrow-right" style="color: ${networkColor};"></i> 
+                        Send exactly <strong>UGX ${cartTotal.toLocaleString()}</strong> to:
+                    </p>
+                    <div style="display: flex; align-items: center; justify-content: center; gap: 12px; margin: 10px 0;">
+                        <span style="font-size: 28px; font-weight: bold; background: #f5f5f5; padding: 10px 24px; border-radius: 10px; letter-spacing: 3px; border: 2px solid ${networkColor};">
+                            ${tillNumber}
+                        </span>
+                        <button onclick="copyToClipboard('${tillNumber}')" 
+                                style="background: ${networkColor}; color: ${isAirtel ? 'white' : '#333'}; border: none; padding: 10px 14px; border-radius: 10px; cursor: pointer; font-size: 16px;">
+                            <i class="fas fa-copy"></i>
+                        </button>
+                    </div>
+                    <p style="font-size: 12px; color: #999; margin: 5px 0 0;">
+                        ${isAirtel ? 'Airtel Till Number' : 'MTN Merchant Number'}
+                    </p>
+                </div>
+                
+                <!-- Payment Steps -->
+                <div style="background: #f8f9fa; padding: 18px; border-radius: 12px; margin: 15px 0; text-align: left; border-left: 4px solid ${networkColor};">
+                    <h4 style="margin: 0 0 12px; color: #333; font-size: 15px;">
+                        <i class="fas fa-list-ol" style="color: ${networkColor};"></i> Payment Steps
+                    </h4>
+                    <ol style="margin: 0; padding-left: 20px; line-height: 2.4; color: #333; font-size: 14px;">
+                        <li>Dial <strong style="color: ${networkColor};">${ussdCode}</strong> on your phone</li>
+                        <li>Select <strong>"Send Money"</strong></li>
+                        <li>Enter <strong>${isAirtel ? 'Till Number' : 'Merchant Number'}:</strong> 
+                            <strong style="color: ${networkColor};">${tillNumber}</strong>
+                        </li>
+                        <li>Enter Amount: <strong style="color: ${networkColor};">UGX ${cartTotal.toLocaleString()}</strong></li>
+                        <li>Enter your <strong>PIN</strong> to complete payment</li>
+                        <li>Copy the <strong>transaction reference</strong> from your phone</li>
+                    </ol>
+                </div>
+                
+                <!-- Security Note -->
+                <div style="background: #e8f5e9; padding: 12px 15px; border-radius: 10px; margin: 15px 0; display: flex; align-items: flex-start; gap: 12px; border-left: 4px solid #2e8b57;">
+                    <i class="fas fa-shield-alt" style="font-size: 22px; color: #2e8b57; margin-top: 2px;"></i>
+                    <div style="text-align: left; font-size: 13px; color: #555; line-height: 1.5;">
+                        <strong style="color: #2e8b57;">🔒 Secure Payment</strong>
+                        <p style="margin: 3px 0 0;">
+                            Your PIN is entered on <strong>YOUR</strong> phone - 
+                            <span style="color: #2e8b57; font-weight: 600;">we never ask for it!</span>
+                            Only provide the transaction reference number.
+                        </p>
+                    </div>
+                </div>
+                
+                <!-- Transaction Reference Input -->
+                <div style="text-align: left; margin: 15px 0;">
+                    <label style="font-weight: 600; display: block; margin-bottom: 5px; font-size: 14px;">
+                        <i class="fas fa-receipt" style="color: #2e8b57;"></i> Transaction Reference Number
+                    </label>
+                    <input type="text" id="transactionReferenceInput" 
+                           placeholder="Enter the reference number from your phone" 
+                           style="width: 100%; padding: 14px; border: 2px solid #ddd; border-radius: 10px; font-size: 14px; transition: border 0.3s;"
+                           onfocus="this.style.border='2px solid #2e8b57'"
+                           onblur="this.style.border='2px solid #ddd'">
+                    <small style="color: #666; display: block; margin-top: 5px; font-size: 12px;">
+                        <i class="fas fa-info-circle"></i> 
+                        Enter the reference number you received after payment
+                    </small>
+                </div>
+                
+                <div style="text-align: left; margin: 10px 0;">
+                    <label style="font-weight: 600; display: block; margin-bottom: 5px; font-size: 14px;">
+                        <i class="fas fa-phone" style="color: #2e8b57;"></i> Your Phone Number
+                    </label>
+                    <input type="tel" id="confirmPhoneNumber" value="${safePhone}" readonly 
+                           style="width: 100%; padding: 14px; border: 2px solid #ddd; border-radius: 10px; background: #f5f5f5; font-size: 14px;">
+                </div>
+                
+                <!-- Action Buttons -->
+                <button onclick="confirmPaymentAndCompleteOrder()" 
+                        style="background: #2e8b57; color: white; border: none; padding: 16px; width: 100%; border-radius: 12px; font-size: 16px; font-weight: bold; cursor: pointer; margin-top: 15px; transition: all 0.3s; display: flex; align-items: center; justify-content: center; gap: 10px;">
+                    <i class="fas fa-check-circle"></i> I Have Made Payment
+                </button>
+                
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px;">
+                    <button onclick="closePaymentInstructionsModal()" 
+                            style="background: #e0e0e0; color: #666; border: none; padding: 12px; border-radius: 12px; cursor: pointer; font-size: 14px;">
+                        Cancel Order
+                    </button>
+                    <a href="https://wa.me/256764496110" target="_blank" 
+                       style="background: #25D366; color: white; text-decoration: none; padding: 12px; border-radius: 12px; font-size: 14px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 8px;">
+                        <i class="fab fa-whatsapp"></i> Need Help?
+                    </a>
+                </div>
+                
+                <!-- Footer -->
+                <div style="margin-top: 15px; padding-top: 15px; border-top: 1px solid #eee; font-size: 12px; color: #999; text-align: center;">
+                    <p style="margin: 0;">Fresh Wave Uganda - Quality Produce Delivered Fresh!</p>
+                    <p style="margin: 3px 0 0;">
+                        📞 +256 745 942 209 | 📧 wavefresh348@gmail.com
+                    </p>
+                </div>
+            </div>
+        </div>
+    `;
+    
+    const existingModal = document.getElementById('paymentInstructionsModal');
+    if (existingModal) existingModal.remove();
+    
+    const modalDiv = document.createElement('div');
+    modalDiv.id = 'paymentInstructionsModal';
+    modalDiv.innerHTML = modalHtml;
+    document.body.appendChild(modalDiv);
+    
+    // Focus the reference input
+    setTimeout(() => {
+        const refInput = document.getElementById('transactionReferenceInput');
+        if (refInput) refInput.focus();
+    }, 500);
+    
+    console.log("✅ Payment instructions modal displayed");
+}
+
+function closePaymentInstructionsModal() {
+    const modal = document.getElementById('paymentInstructionsModal');
+    if (modal) modal.remove();
+    console.log("❌ Payment instructions modal closed");
+}
+
+// ========== FIXED: ADD TO PENDING QUEUE ==========
+// ========== DASHBOARD ==========
+function loadDashboard(){
+ const content=document.getElementById("dashboardContent");if(!content)return;
+ let orders=readStoredArray("all_orders");
+ if(!orders.length){content.innerHTML='<div class="empty-orders"><h3>No orders saved in this browser yet</h3><p>After checkout, you can return here on this same device to see your order requests.</p><button class="btn-primary" onclick="showProducts()">Browse produce</button></div>';return;}
+ const list=document.createElement("div");list.className="local-order-list";
+ orders.slice().reverse().forEach(order=>{const card=document.createElement("article");card.className="local-order-card";const title=document.createElement("h3");title.textContent="Order "+(order.order_number||order.orderNumber||"");const status=document.createElement("p");status.textContent="Status: "+(order.order_status||"pending");const amount=document.createElement("p");amount.textContent="Total: UGX "+Number(order.total||0).toLocaleString();const date=document.createElement("p");date.textContent="Placed: "+new Date(order.created_at||order.date||Date.now()).toLocaleString();const track=document.createElement("button");track.type="button";track.className="btn-secondary";track.textContent="View status";track.addEventListener("click",()=>trackOrder(order.order_number||order.orderNumber));card.append(title,status,amount,date,track);list.appendChild(card);});content.replaceChildren(list);
+}
 function trackOrder(orderNumber) {
   const trackInput = document.getElementById("trackOrderNumber");
   if (trackInput) trackInput.value = orderNumber;
@@ -1492,10 +1706,10 @@ function trackOrder(orderNumber) {
 }
 
 function reorderOrder(orderNumber) {
-  const orders = JSON.parse(
-    localStorage.getItem(`orders_${currentUser.email}`) || "[]",
+  const orders = JSON.parse(localStorage.getItem("all_orders") || "[]");
+  const order = orders.find(
+    (o) => (o.order_number || o.orderNumber) === orderNumber,
   );
-  const order = orders.find((o) => o.orderNumber === orderNumber);
   if (order && order.items) {
     order.items.forEach((item) => {
       const product = products.find((p) => p.name === item.name);
@@ -1506,206 +1720,33 @@ function reorderOrder(orderNumber) {
   }
 }
 
-// ========== TRACKING FUNCTIONS ==========
-function trackOrderAdvanced() {
-  const orderNumber = document
-    .getElementById("trackOrderNumber")
-    ?.value.trim()
-    .toUpperCase();
-  if (!orderNumber) {
-    showNotification("Please enter an order number", "error");
-    return;
-  }
-  let order = null;
-  if (currentUser) {
-    const userOrders = JSON.parse(
-      localStorage.getItem(`orders_${currentUser.email}`) || "[]",
-    );
-    order = userOrders.find((o) => o.orderNumber === orderNumber);
-  }
-  if (!order) {
-    const allOrders = JSON.parse(localStorage.getItem("all_orders") || "[]");
-    order = allOrders.find((o) => o.orderNumber === orderNumber);
-  }
-  if (!order) {
-    document.getElementById("trackResult").innerHTML = `
-            <div style="background: var(--card-bg); border-radius: 20px; padding: 40px; text-align: center;">
-                <i class="fas fa-search" style="font-size: 60px; color: #ff6b6b; margin-bottom: 20px;"></i>
-                <h3>Order Not Found</h3>
-                <p>Order #${orderNumber} could not be found.</p>
-                <button onclick="document.getElementById('trackOrderNumber').focus()" style="margin-top: 20px; background: #2e8b57; color: white; border: none; padding: 10px 25px; border-radius: 25px; cursor: pointer;">Try Again</button>
-            </div>
-        `;
-    return;
-  }
-  displayFullOrderTracking(order);
+// ========== TRACKING ==========
+function trackOrderAdvanced(){
+ const input=document.getElementById("trackOrderNumber"),number=(input?.value||"").trim().toUpperCase(),result=document.getElementById("trackResult");if(!result)return;
+ if(!number){showNotification("Enter your order number","error");input?.focus();return;}
+ let orders=[];try{orders=JSON.parse(localStorage.getItem("all_orders")||"[]");}catch(_){orders=[];}
+ const order=orders.find(o=>String(o.order_number||o.orderNumber||"").toUpperCase()===number);
+ if(!order){const message=document.createElement("div");message.className="tracking-result-card";const heading=document.createElement("h3");heading.textContent="Order not found";const text=document.createElement("p");text.textContent="Check the tracking code and try again. If you still need help, contact Fresh Wave on WhatsApp and share your code.";message.append(heading,text);result.replaceChildren(message);return;}
+ displayFullOrderTracking(order);
 }
-
-function displayFullOrderTracking(order) {
-  const currentStatus = order.status || "confirmed";
-  const statusInfo = {
-    confirmed: {
-      label: "Order Confirmed",
-      icon: "fa-check-circle",
-      color: "#2196F3",
-      step: 2,
-      description: "Your order has been confirmed and is being processed.",
-    },
-    preparing: {
-      label: "Preparing Your Order",
-      icon: "fa-box",
-      color: "#ff9800",
-      step: 3,
-      description: "Your items are being carefully packed by our team.",
-    },
-    onway: {
-      label: "On The Way",
-      icon: "fa-truck",
-      color: "#ff6b6b",
-      step: 5,
-      description: "Your order is on the way to your delivery address!",
-    },
-    delivered: {
-      label: "Delivered",
-      icon: "fa-home",
-      color: "#2e8b57",
-      step: 6,
-      description: "Your order has been delivered successfully!",
-    },
-    cancelled: {
-      label: "Cancelled",
-      icon: "fa-times-circle",
-      color: "#999",
-      step: 0,
-      description: "Your order has been cancelled.",
-    },
-  };
-  const current = statusInfo[currentStatus] || statusInfo.confirmed;
-  const rider = getRiderByAddress(order.address);
-  const orderDate = new Date(order.date);
-  const estimatedDelivery = new Date(orderDate);
-  estimatedDelivery.setHours(orderDate.getHours() + 2);
-  const warehouseLat = 0.347596;
-  const warehouseLng = 32.58252;
-  let distance = 2.5;
-  let etaMinutes = 15;
-  if (currentStatus === "onway" && rider.lat && rider.lng) {
-    distance = calculateDistance(
-      warehouseLat,
-      warehouseLng,
-      rider.lat,
-      rider.lng,
-    );
-    etaMinutes = Math.max(5, Math.round(distance * 4));
-  }
-  const totalSteps = 6;
-  const progressPercent = (current.step / totalSteps) * 100;
-  const timelineSteps = [
-    {
-      label: "Order Placed",
-      icon: "fa-shopping-cart",
-      time: orderDate,
-      step: 1,
-    },
-    {
-      label: "Order Confirmed",
-      icon: "fa-check-circle",
-      time: new Date(orderDate.getTime() + 5 * 60000),
-      step: 2,
-    },
-    {
-      label: "Preparing",
-      icon: "fa-box",
-      time: new Date(orderDate.getTime() + 15 * 60000),
-      step: 3,
-    },
-    {
-      label: "Ready for Pickup",
-      icon: "fa-store",
-      time: new Date(orderDate.getTime() + 30 * 60000),
-      step: 4,
-    },
-    {
-      label: "On The Way",
-      icon: "fa-truck",
-      time: new Date(orderDate.getTime() + 45 * 60000),
-      step: 5,
-    },
-    {
-      label: "Delivered",
-      icon: "fa-home",
-      time: currentStatus === "delivered" ? new Date() : null,
-      step: 6,
-    },
-  ];
-  let timelineHtml = '<div class="tracking-timeline">';
-  for (let i = 0; i < timelineSteps.length; i++) {
-    const step = timelineSteps[i];
-    const isCompleted = current.step >= step.step;
-    const isActive = current.step === step.step;
-    const stepTime = step.time
-      ? step.time.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
-      : "Pending";
-    timelineHtml += `
-            <div class="timeline-step ${isCompleted ? "completed" : ""} ${isActive ? "active" : ""}">
-                <div class="timeline-icon">
-                    <i class="fas ${step.icon}"></i>
-                    ${isCompleted ? '<span class="checkmark"><i class="fas fa-check"></i></span>' : ""}
-                </div>
-                <div class="timeline-content">
-                    <div class="timeline-title">${step.label}</div>
-                    <div class="timeline-time">${stepTime}</div>
-                </div>
-            </div>
-        `;
-    if (i < timelineSteps.length - 1) {
-      timelineHtml += `<div class="timeline-connector ${isCompleted ? "completed" : ""}"></div>`;
-    }
-  }
-  timelineHtml += "</div>";
-  const progressBarHtml = `
-        <div class="tracking-progress-bar">
-            <div class="progress-label"><span>Delivery Progress</span><span>${Math.round(progressPercent)}%</span></div>
-            <div class="progress-bar-track"><div class="progress-bar-fill" style="width: ${progressPercent}%"></div></div>
-            <div class="progress-steps"><span>📦 Placed</span><span>✅ Confirmed</span><span>📦 Preparing</span><span>📍 Pickup</span><span>🚚 On Way</span><span>🏠 Delivered</span></div>
-        </div>
-    `;
-  const itemsHtml = order.items
-    ? order.items
-        .map(
-          (i) => `
-        <div class="tracking-order-item"><span>${i.name} x${i.quantity}</span><span>UGX ${(i.price * i.quantity).toLocaleString()}</span></div>
-    `,
-        )
-        .join("")
-    : "<div>No items found</div>";
-  let mapUrl;
-  if (currentStatus === "onway") {
-    mapUrl = `https://www.google.com/maps/embed/v1/directions?key=AIzaSyBFw0Qbyq9zTFTd-tUY6dZWTgaQzuU17R8&origin=${warehouseLat},${warehouseLng}&destination=${encodeURIComponent(order.address || "Kampala, Uganda")}&mode=driving`;
-  } else if (currentStatus === "delivered") {
-    mapUrl = `https://www.google.com/maps/embed/v1/place?key=AIzaSyBFw0Qbyq9zTFTd-tUY6dZWTgaQzuU17R8&q=${encodeURIComponent(order.address || "Kampala, Uganda")}&zoom=15`;
-  } else {
-    mapUrl = `https://www.google.com/maps/embed/v1/place?key=AIzaSyBFw0Qbyq9zTFTd-tUY6dZWTgaQzuU17R8&q=Kalerwe+Market+Kampala&center=${warehouseLat},${warehouseLng}&zoom=14`;
-  }
-  const resultHtml = `
-        <div class="tracking-result-card">
-            <div class="tracking-header"><div><h2><i class="fas fa-receipt"></i> Order #${order.orderNumber}</h2><p class="order-date">Placed: ${order.date || new Date().toLocaleString()}</p></div><div class="order-status-badge ${currentStatus}"><i class="fas ${current.icon}"></i> ${current.label}</div></div>
-            <div class="status-description"><i class="fas fa-info-circle"></i><p>${current.description}</p><span class="eta-badge"><i class="fas fa-clock"></i> Est: ${estimatedDelivery.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span></div>
-            ${progressBarHtml}
-            <div class="timeline-container"><h3><i class="fas fa-history"></i> Delivery Timeline</h3>${timelineHtml}</div>
-            <div class="live-map-container"><h3><i class="fas fa-map-marked-alt"></i> Live Location</h3><div class="live-map"><iframe src="${mapUrl}" allowfullscreen loading="lazy"></iframe></div><div class="map-status"><div class="map-status-icon"><i class="fas ${currentStatus === "onway" ? "fa-truck-fast" : currentStatus === "delivered" ? "fa-check-circle" : "fa-clock"}"></i></div><div class="map-status-text">${currentStatus === "onway" ? `🛵 Rider is on the way! Estimated delivery: ${estimatedDelivery.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : currentStatus === "delivered" ? "✅ Order delivered successfully! Enjoy your fresh produce! 🌱" : "📍 Your order is being prepared at our warehouse"}</div>${currentStatus === "onway" ? `<div class="map-status-distance"><div class="distance-value">${distance} km</div><div class="distance-label">remaining</div><div class="eta-value">${etaMinutes} min</div><div class="distance-label">ETA</div></div>` : ""}</div></div>
-            ${currentStatus === "onway" ? `<div class="rider-info-card"><h3><i class="fas fa-motorcycle"></i> Delivery Partner</h3><div class="rider-details"><div class="rider-avatar"><i class="fas fa-user-circle"></i></div><div class="rider-info"><div class="rider-name"><strong>${rider.name}</strong><div class="rider-rating">${"★".repeat(Math.floor(rider.rating))}${"☆".repeat(5 - Math.floor(rider.rating))} (${rider.rating})</div></div><p><i class="fas fa-phone"></i> ${rider.phone}</p><p><i class="fas fa-motorcycle"></i> ${rider.vehicle} - ${rider.plateNumber}</p><p><i class="fas fa-trophy"></i> ${rider.deliveryCount}+ deliveries</p></div><div class="rider-actions"><a href="tel:${rider.phone}" class="call-rider-btn"><i class="fas fa-phone"></i> Call</a><a href="https://wa.me/${rider.phone}" target="_blank" class="whatsapp-rider-btn"><i class="fab fa-whatsapp"></i> Chat</a></div></div></div>` : ""}
-            <div class="tracking-order-summary"><h3><i class="fas fa-shopping-bag"></i> Order Summary</h3><div class="order-items-list">${itemsHtml}</div><div class="order-total"><span>Total</span><strong>UGX ${(order.total || 0).toLocaleString()}</strong></div></div>
-            <div class="delivery-address-card"><h3><i class="fas fa-location-dot"></i> Delivery Address</h3><p>${order.address || "Not specified"}</p><p class="payment-method"><strong>Payment:</strong> ${order.paymentMethod || "Cash on Delivery"}</p></div>
-            <div class="tracking-actions"><button onclick="shareOrderTracking('${order.orderNumber}')" class="share-btn"><i class="fas fa-share-alt"></i> Share</button><button onclick="refreshTracking()" class="refresh-btn"><i class="fas fa-sync-alt"></i> Refresh</button><a href="https://wa.me/256764496110" target="_blank" class="support-btn"><i class="fab fa-whatsapp"></i> Help</a>${currentStatus !== "delivered" && currentStatus !== "cancelled" && currentStatus !== "onway" ? `<button onclick="cancelOrderFromTracking('${order.orderNumber}')" class="cancel-btn"><i class="fas fa-times"></i> Cancel</button>` : ""}</div>
-        </div>
-    `;
-  document.getElementById("trackResult").innerHTML = resultHtml;
+function displayFullOrderTracking(order){
+ const target=document.getElementById("trackResult");if(!target)return;
+ const card=document.createElement("article");card.className="tracking-result-card";
+ const heading=document.createElement("h2");heading.textContent="Order "+(order.order_number||order.orderNumber||"");
+ const status=document.createElement("p");status.className="tracking-status";const raw=String(order.order_status||"pending").toLowerCase().replace(/[ -]/g,"");const labels={pending:"Request sent — awaiting Fresh Wave confirmation",confirmed:"Confirmed",preparing:"Being prepared",ready:"Ready for dispatch",onway:"On the way",delivered:"Delivered",cancelled:"Cancelled"};status.textContent="Order status: "+(labels[raw]||raw);
+ const payment=document.createElement("p");payment.textContent="Payment: "+String(order.payment_status||"pending")+" (manual review may be required)";
+ const date=document.createElement("p");date.textContent="Placed: "+new Date(order.created_at||order.date||Date.now()).toLocaleString();
+ const address=document.createElement("p");address.textContent="Delivery address: "+(order.address||"Not provided");
+ const list=document.createElement("ul");(Array.isArray(order.items)?order.items:[]).forEach(item=>{const li=document.createElement("li");li.textContent=(item.name||"Item")+" × "+Number(item.quantity||1)+" — UGX "+(Number(item.price||0)*Number(item.quantity||1)).toLocaleString();list.appendChild(li);});
+ const total=document.createElement("strong");total.textContent="Total: UGX "+Number(order.total||0).toLocaleString();
+ const note=document.createElement("p");note.className="tracking-note";note.textContent="This page does not have live rider GPS or access to the private Sheet. Contact Fresh Wave for the latest staff-confirmed status.";
+ const help=document.createElement("a");help.href="https://wa.me/256764496110";help.target="_blank";help.rel="noopener";help.textContent="Ask Fresh Wave on WhatsApp";
+ card.append(heading,status,payment,date,address,list,total,note,help);target.replaceChildren(card);
 }
-
 function shareOrderTracking(orderNumber) {
-  const url = `${window.location.origin}${window.location.pathname}?track=${orderNumber}`;
-  navigator.clipboard.writeText(`🚚 Track order #${orderNumber}: ${url}`);
+  const url =
+    window.location.origin + window.location.pathname + "?track=" + orderNumber;
+  navigator.clipboard.writeText("🚚 Track order #" + orderNumber + ": " + url);
   showNotification("Tracking link copied!", "success");
 }
 
@@ -1718,52 +1759,15 @@ function refreshTracking() {
   else showNotification("Please enter an order number", "error");
 }
 
-function cancelOrderFromTracking(orderNumber) {
-  if (!confirm("⚠️ Cancel this order? Cannot be undone.")) return;
-  if (!currentUser) {
-    showNotification("Please login", "error");
-    showLoginModal();
-    return;
-  }
-  let orders = JSON.parse(
-    localStorage.getItem(`orders_${currentUser.email}`) || "[]",
-  );
-  const orderIndex = orders.findIndex((o) => o.orderNumber === orderNumber);
-  if (
-    orderIndex !== -1 &&
-    (orders[orderIndex].status === "confirmed" ||
-      orders[orderIndex].status === "preparing")
-  ) {
-    orders[orderIndex].status = "cancelled";
-    localStorage.setItem(`orders_${currentUser.email}`, JSON.stringify(orders));
-    const allOrders = JSON.parse(localStorage.getItem("all_orders") || "[]");
-    const globalIndex = allOrders.findIndex(
-      (o) => o.orderNumber === orderNumber,
-    );
-    if (globalIndex !== -1) allOrders[globalIndex].status = "cancelled";
-    localStorage.setItem("all_orders", JSON.stringify(allOrders));
-    showNotification(`Order #${orderNumber} cancelled`, "success");
-    refreshTracking();
-  } else {
-    showNotification("Cannot cancel at this stage", "error");
-  }
-}
-
 // ========== WISHLIST ==========
-function toggleWishlist(id, name, price, image, event) {
-  if (event) event.stopPropagation();
-  if (!currentUser) {
-    showNotification("Please login to add to wishlist", "error");
-    showLoginModal();
-    return;
-  }
+function toggleWishlist(id,name,price,image,event){if(event)event.stopPropagation();
   const existingIndex = wishlist.findIndex((w) => w.id === id);
   if (existingIndex !== -1) {
     wishlist.splice(existingIndex, 1);
-    showNotification(`${name} removed from wishlist`, "info");
+    showNotification(name + " removed from wishlist", "info");
   } else {
     wishlist.push({ id, name, price, image });
-    showNotification(`${name} added to wishlist!`, "success");
+    showNotification(name + " added to wishlist!", "success");
   }
   localStorage.setItem("wishlist", JSON.stringify(wishlist));
   updateWishlistUI();
@@ -1775,36 +1779,46 @@ function updateWishlistUI() {
   if (wishlistCount) wishlistCount.textContent = wishlist.length;
 }
 
-function showWishlist() {
-  if (!currentUser) {
-    showNotification("Please login to view wishlist", "error");
-    showLoginModal();
-    return;
-  }
+function showWishlist(){
   const container = document.getElementById("wishlistItems");
   if (wishlist.length === 0) {
     container.innerHTML =
-      '<p style="text-align:center; padding:40px;">Your wishlist is empty</p>';
+      '<div style="text-align:center; padding:40px;"><i class="fas fa-heart" style="font-size: 48px; color: #ccc;"></i><p style="margin-top: 15px; color: #666;">Your wishlist is empty</p><button onclick="closeWishlistModal(); showProducts();" style="background: #2e8b57; color: white; border: none; padding: 10px 25px; border-radius: 25px; margin-top: 15px; cursor: pointer;"><i class="fas fa-shopping-cart"></i> Start Shopping</button></div>';
   } else {
     container.innerHTML = wishlist
       .map(
-        (item) => `
-            <div class="wishlist-item">
-                <img src="${item.image}" onerror="this.src='https://placehold.co/200x120/2e8b57/white?text=${item.name}'">
-                <h4>${item.name}</h4>
-                <p>UGX ${item.price.toLocaleString()}</p>
-                <button class="add-to-cart-btn" onclick="addToCart('${item.name}', ${item.price}); closeWishlistModal();">Add to Cart</button>
-                <button onclick="removeFromWishlist(${item.id})" style="background:#ff6b6b; color:white; border:none; padding:5px 10px; border-radius:20px; margin-top:5px;">Remove</button>
-            </div>
-        `,
+        (item) =>
+          '<div class="wishlist-item">' +
+          '<img src="' +
+          item.image +
+          '" onerror="this.src=\'https://placehold.co/200x120/2e8b57/white?text=' +
+          item.name +
+          "'\">" +
+          "<h4>" +
+          item.name +
+          "</h4>" +
+          '<p style="color: #2e8b57; font-weight: bold;">UGX ' +
+          item.price.toLocaleString() +
+          "</p>" +
+          '<button class="add-to-cart-btn" onclick="addToCart(\'' +
+          item.name +
+          "', " +
+          item.price +
+          '); closeWishlistModal();">Add to Cart</button>' +
+          '<button onclick="removeFromWishlist(' +
+          item.id +
+          ')" style="background:#ff6b6b; color:white; border:none; padding:6px 15px; border-radius:20px; margin-top:8px; cursor:pointer; font-size:12px;"><i class="fas fa-trash"></i> Remove</button>' +
+          "</div>",
       )
       .join("");
   }
   document.getElementById("wishlistModal").classList.add("active");
 }
+
 function closeWishlistModal() {
   document.getElementById("wishlistModal").classList.remove("active");
 }
+
 function removeFromWishlist(id) {
   wishlist = wishlist.filter((w) => w.id !== id);
   localStorage.setItem("wishlist", JSON.stringify(wishlist));
@@ -1813,7 +1827,7 @@ function removeFromWishlist(id) {
   filterProducts();
 }
 
-// ========== FAQ FUNCTIONS ==========
+// ========== FAQ ==========
 function loadFAQ() {
   const faqGrid = document.getElementById("faqGrid");
   if (!faqGrid) return;
@@ -1829,17 +1843,23 @@ function loadFAQ() {
         faq.answer.toLowerCase().includes(searchTerm),
     );
   if (filteredFAQs.length === 0) {
-    faqGrid.innerHTML = `<div style="grid-column:1/-1; text-align:center; padding:40px;"><i class="fas fa-search" style="font-size:48px; color:#999;"></i><p>No questions found.</p></div>`;
+    faqGrid.innerHTML =
+      '<div style="grid-column:1/-1; text-align:center; padding:40px;"><i class="fas fa-search" style="font-size:48px; color:#999;"></i><p style="margin-top: 15px; color: #666;">No questions found.</p></div>';
     return;
   }
   faqGrid.innerHTML = filteredFAQs
     .map(
-      (faq) => `
-        <div class="faq-item" data-category="${faq.category}">
-            <div class="faq-question" onclick="toggleFAQ(this)"><span>${faq.question}</span><i class="fas fa-chevron-down"></i></div>
-            <div class="faq-answer"><p>${faq.answer}</p></div>
-        </div>
-    `,
+      (faq) =>
+        '<div class="faq-item" data-category="' +
+        faq.category +
+        '">' +
+        '<div class="faq-question" onclick="toggleFAQ(this)"><span>' +
+        faq.question +
+        '</span><i class="fas fa-chevron-down"></i></div>' +
+        '<div class="faq-answer"><p>' +
+        faq.answer +
+        "</p></div>" +
+        "</div>",
     )
     .join("");
 }
@@ -1868,6 +1888,7 @@ function filterFAQ(category) {
   if (event && event.target) event.target.classList.add("active");
   loadFAQ();
 }
+
 function searchFAQ() {
   loadFAQ();
 }
@@ -1910,29 +1931,40 @@ function loadSaleProducts() {
   const saleItems = products.filter((p) => p.onSale === true);
   const container = document.getElementById("saleProducts");
   if (container) {
-    if (saleItems.length === 0) {
-      container.innerHTML =
-        '<p style="text-align:center; color:white; padding:20px;">No products on sale at the moment</p>';
-      return;
-    }
-    container.innerHTML = saleItems
-      .map(
-        (p) => `
-            <div class="product-card" style="background: white; border-radius: 15px; padding: 15px; text-align: center; position: relative;">
-                <div class="sale-badge" style="position: absolute; top: 10px; left: 10px; background: #ff6b6b; color: white; padding: 4px 10px; border-radius: 20px; font-size: 11px; font-weight: bold;">-15%</div>
-                <img src="${p.image}" onerror="this.src='https://placehold.co/200x150/2e8b57/white?text=${p.name}'" style="width: 100%; height: 150px; object-fit: cover; border-radius: 10px;">
-                <h4 style="margin: 10px 0 5px;">${p.name}</h4>
-                <div class="old-price" style="text-decoration: line-through; color: #999; font-size: 12px;">UGX ${p.price.toLocaleString()}</div>
-                <div class="sale-price" style="color: #ff6b6b; font-weight: bold; font-size: 16px;">UGX ${p.salePrice.toLocaleString()}</div>
-                <button class="add-to-cart-btn" onclick="addToCart('${p.name}', ${p.salePrice})" style="background: #2e8b57; color: white; border: none; padding: 10px; border-radius: 50px; cursor: pointer; width: 100%; margin-top: 8px;">Add to Cart</button>
-            </div>
-        `,
-      )
-      .join("");
+    container.innerHTML =
+      saleItems.length === 0
+        ? '<p style="text-align:center; color:white; padding:20px;">No products on sale at the moment</p>'
+        : saleItems
+            .map(
+              (p) =>
+                '<div class="product-card" style="background: white; border-radius: 15px; padding: 15px; text-align: center; position: relative; transition: transform 0.3s;">' +
+                '<div class="sale-badge" style="position: absolute; top: 10px; left: 10px; background: #ff6b6b; color: white; padding: 4px 12px; border-radius: 20px; font-size: 11px; font-weight: bold;">-15%</div>' +
+                '<img src="' +
+                p.image +
+                '" onerror="this.src=\'https://placehold.co/200x150/2e8b57/white?text=' +
+                p.name +
+                '\'" style="width: 100%; height: 150px; object-fit: cover; border-radius: 10px;">' +
+                '<h4 style="margin: 10px 0 5px;">' +
+                p.name +
+                "</h4>" +
+                '<div class="old-price" style="text-decoration: line-through; color: #999; font-size: 12px;">UGX ' +
+                p.price.toLocaleString() +
+                "</div>" +
+                '<div class="sale-price" style="color: #ff6b6b; font-weight: bold; font-size: 18px;">UGX ' +
+                p.salePrice.toLocaleString() +
+                "</div>" +
+                '<button class="add-to-cart-btn" onclick="addToCart(\'' +
+                p.name +
+                "', " +
+                p.salePrice +
+                ')" style="background: #2e8b57; color: white; border: none; padding: 10px; border-radius: 50px; cursor: pointer; width: 100%; margin-top: 8px; font-weight: 600;"><i class="fas fa-cart-plus"></i> Add to Cart</button>' +
+                "</div>",
+            )
+            .join("");
   }
 }
 
-// ========== THEME TOGGLE ==========
+// ========== THEME ==========
 function toggleTheme() {
   const themeText = document.getElementById("themeText");
   const themeIcon = document.querySelector(".theme-toggle i");
@@ -1964,54 +1996,49 @@ function applyUserThemePref() {
   else if (pref === "light") document.body.classList.remove("dark-theme");
 }
 
-// ========== AI CHAT ==========
-function sendChatMessage() {
-  const input = document.getElementById("chatInput");
-  const msg = input?.value.trim();
-  if (!msg) return;
-  const chatDiv = document.getElementById("chatMessages");
-  chatDiv.innerHTML += `<div style="background:#2e8b57; color:white; padding:10px; border-radius:10px; margin:5px 0; text-align:right;">${msg}</div>`;
-  input.value = "";
-  setTimeout(() => {
-    let response = "Thank you for your message! How can I help you today?";
-    const lowerMsg = msg.toLowerCase();
-    if (lowerMsg.includes("delivery"))
-      response =
-        "🚚 Delivery takes 1-2 hours in Kampala. Free delivery on orders over UGX 50,000!";
-    else if (lowerMsg.includes("payment"))
-      response =
-        "💳 We accept Airtel Money (7104763), MTN MoMo (61967992), and Cash on Delivery.";
-    else if (lowerMsg.includes("track"))
-      response =
-        "📍 Go to Track Order page and enter your order number to see live status with map, distance, and ETA.";
-    else if (lowerMsg.includes("price"))
-      response =
-        "💰 Fresh Tomatoes: 5,500/kg, Onions: 3,000/kg, Strawberries: 20,000/punnet!";
-    else
-      response =
-        "👋 I can help with: products 📦, delivery 🚚, payments 💳, order tracking 📍, and cancellations ❌!";
-    chatDiv.innerHTML += `<div style="background:var(--card-bg); padding:10px; border-radius:10px; margin:5px 0;">${response}</div>`;
-    chatDiv.scrollTop = chatDiv.scrollHeight;
-  }, 500);
+// Built-in store assistant. It runs locally and does not call an AI service.
+function addChatBubble(text,fromCustomer=false){const box=document.getElementById("chatMessages");if(!box)return;const bubble=document.createElement("div");bubble.className=fromCustomer?"chat-bubble chat-bubble-user":"chat-bubble chat-bubble-assistant";bubble.textContent=text;box.appendChild(bubble);box.scrollTop=box.scrollHeight;}
+function normalizeChatText(text){return String(text||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9\s]/g," ").replace(/\s+/g," ").trim();}
+function findChatProduct(question){const q=normalizeChatText(question);const aliases={tomato:"tomatoes",onion:"onions",pepper:"peppers",potato:"potatoes",irish:"potatoes",orange:"oranges",lemon:"lemons",tangerines:"tangerine",fig:"figs",kiwifruit:"kiwi",watermelons:"watermelon",pumpkins:"pumpkin",pea:"peas",banana:"bananas",plantain:"plantains",avocado:"avocado",mango:"mangoes",grape:"grapes",apple:"apples",strawberry:"strawberries",blueberry:"blueberries",raspberry:"raspberries",blackberry:"blackberries",cranberry:"cranberries",cabbages:"cabbage",mushroom:"mushrooms",cassavas:"cassava",yam:"yams",beans:"beans"};return products.find(p=>{const name=normalizeChatText(p.name.replace(/^fresh /i,""));if(name&&q.includes(name))return true;if(name.split(" ").some(token=>token.length>3&&(new RegExp("\\b"+token+"s?\\b").test(q)||new RegExp("\\b"+token.replace(/s$/,"")+"\\b").test(q))))return true;return Object.entries(aliases).some(([alias,target])=>new RegExp("\\b"+alias+"\\b").test(q)&&name.includes(target));});}
+function getChatReply(question){
+ const q=normalizeChatText(question);
+ if(!q)return "Ask me about produce, prices, recipes, storage, ordering, delivery, or payment.";
+ if(/^(hi|hello|hey|good morning|good afternoon|good evening|habari|oli otya)(\b|$)/.test(q))return "Hello! Welcome to Fresh Wave. I can help with produce, prices, simple food ideas, checkout, delivery, and payments. What can I help with?";
+ if(/\b(thank|thanks|thank you|webale|cheers)\b/.test(q))return "You’re welcome! Let me know if you need help choosing something fresh.";
+ if(/\b(who are you|what are you|your name|are you a bot)\b/.test(q))return "I’m the Fresh Wave Store Assistant. I’m a built-in helper with store information and produce tips, not a live person or an AI service.";
+ if(/\b(help|what can you do|options|menu)\b/.test(q))return "I can check catalog prices, suggest simple produce recipes, share storage tips, explain checkout, delivery and manual payments, and help you contact our team.";
+ if(/\b(recipe|cook|make for dinner|meal idea|what can i make)\b/.test(q))return "A few easy ideas: tomato and onion salad; sautéed spinach with garlic; roasted potatoes; or a fruit bowl with mango, banana, or berries. Tell me what ingredients you have for a more tailored idea. Follow a trusted recipe for cooking times and food safety.";
+ if(/\b(how are you|how r u)\b/.test(q))return "I’m ready to help! Are you looking for produce, a price, delivery details, or a simple food idea?";
+ if(/\b(account|register|sign up|login|log in)\b/.test(q))return "Sign in or create an account before checkout. We send a one-time code to your email; you do not need a password. Your profile and order history are saved with your account.";
+ const product=findChatProduct(q);
+ if(product){const price=Number(product.onSale?product.salePrice:product.price),unit=product.unit||"item",name=product.name.toLowerCase();if(/\b(available|stock|in stock|have|sell|carry)\b/.test(q))return product.name+" is listed in our catalog at UGX "+price.toLocaleString()+" per "+unit+". Please contact us to confirm today’s stock.";if(/\b(store|keep|fresh|last|ripe)\b/.test(q)){if(product.category==="berries")return "Keep berries refrigerated and unwashed; rinse them just before eating. Their storage life depends on freshness and refrigerator conditions.";if(/spinach|kale|lettuce|cabbage/.test(name))return "Keep leafy greens cool and dry in the refrigerator. Wash shortly before use and remove spoiled leaves.";if(/banana|plantain/.test(name))return "Keep bananas and plantains at room temperature while they ripen. Refrigeration can darken the peel.";if(/tomato/.test(name))return "Keep whole tomatoes at room temperature until ripe; refrigerate cut tomatoes.";if(/potato|cassava|yam|ginger|garlic|onion/.test(name))return "Store this produce in a cool, dry, well-ventilated place. Keep it away from dampness and discard any pieces that spoil.";return "Store whole fresh produce in a cool place suited to the item, and refrigerate cut produce in a covered container. Wash just before use and discard anything moldy or spoiled.";}return product.name+" is listed at UGX "+price.toLocaleString()+" per "+unit+(product.onSale?" (regular price UGX "+Number(product.price).toLocaleString()+")":"")+". Add it to your cart to order.";}
+ if(/\b(berries|leafy greens|vegetables|fruit)\b/.test(q)&&/\b(available|stock|have|sell|carry)\b/.test(q)){const group=/berries/.test(q)?products.filter(p=>p.category==="berries"):products.filter(p=>p.category==="fruits"||p.category==="vegetables");return "Our catalog lists "+group.map(p=>p.name).join(", ")+". Please contact us to confirm today’s stock.";}
+ if(/\b(price|prices|cost|how much|catalog|products|what do you sell)\b/.test(q)){if(/\b(all|list|catalog|products|what do you sell)\b/.test(q))return "We list "+products.map(p=>p.name).join(", ")+". Ask about any item for its current listed price.";return "Tell me the produce name and I’ll check its listed price.";}
+ if(/\b(store|storage|keep fresh|how long|ripen)\b/.test(q))return "General tips: refrigerate leafy greens and berries, keep whole tomatoes and unripe bananas at room temperature, and wash produce just before using it. Storage life varies with ripeness and conditions; discard anything moldy or spoiled.";
+ if(/\b(delivery|deliver|where|area|location|address|how long)\b/.test(q))return "We deliver in listed Kampala areas. Delivery is UGX 5,000 below UGX 50,000 and free for orders of UGX 50,000 or more. The site lists an estimate of 1–2 hours; our team confirms availability and timing.";
+ if(/\b(payment|pay|airtel|mtn|momo|cash|pin|refund)\b/.test(q))return "Checkout offers manual Airtel Money (Till 7104763), MTN MoMo (Merchant 61967992), and Cash on Delivery. Never share your mobile money PIN. Staff verify transaction references manually; the site does not verify payment. For refunds, contact our team.";
+ if(/\b(track|status|order number|where is my)\b/.test(q))return "After your order is confirmed, enter its tracking code under Check Order Status to see the latest order and payment state. For immediate help, WhatsApp us with the tracking code.";
+ if(/\b(order|checkout|buy|purchase|cart)\b/.test(q))return "Add items to your cart, sign in or create an account, then enter your delivery details and choose Airtel Money, MTN Mobile Money or Cash on Delivery. Mobile Money references are checked by staff. Your tracking code is issued after your order is saved.";
+ if(/\b(cancel|change|damaged|spoiled|bad quality|return|complaint|problem)\b/.test(q))return "Please contact Fresh Wave as soon as possible on WhatsApp at +256 764 496 110. Share your order number and explain the issue. For damaged produce, include a clear photo.";
+ if(/\b(hours|open|opening|close|when are you open|time)\b/.test(q))return "The listed hours are Monday to Saturday, 6:00 AM–8:00 PM, and closed Sunday.";
+ if(/\b(contact|phone|call|whatsapp|human|person|support)\b/.test(q))return "WhatsApp +256 764 496 110 or call +256 745 942 209. You can also use the Support section.";
+ if(/\b(weather|news|today|current|latest)\b/.test(q))return "I don’t have live internet, weather, or news information. I can help with Fresh Wave products, prices, ordering, delivery, and general produce tips.";
+ const words=q.split(" ").filter(w=>w.length>3);let best=null,bestScore=0;for(const faq of faqData){const terms=normalizeChatText(faq.question).split(" ");const score=words.reduce((total,word)=>total+(terms.some(term=>term===word||term.startsWith(word)||word.startsWith(term))?1:0),0);if(score>bestScore){bestScore=score;best=faq;}}if(best&&bestScore>=2)return best.answer;
+ return "I can help with Fresh Wave products and prices, simple recipe and storage ideas, checkout, delivery, and payment. I don’t have live web access; for a person, WhatsApp +256 764 496 110.";
 }
-
+function sendChatMessage(){const input=document.getElementById("chatInput"),message=input?.value.trim();if(!message)return;addChatBubble(message,true);input.value="";input.focus();window.setTimeout(()=>addChatBubble(getChatReply(message)),180);}
+function sendQuickMessage(topic){const prompts={products:"What products do you sell?",delivery:"How much does delivery cost?",payments:"What payment methods do you accept?",track:"How do I track an order?",help:"What can you help me with?",recipes:"Give me simple recipe ideas",storage:"How should I store fresh produce?"};const input=document.getElementById("chatInput");if(input)input.value=prompts[topic]||prompts.help;sendChatMessage();}
 function transferToHuman() {
   window.open("https://wa.me/256764496110", "_blank");
 }
 
-function showNotification(message, type = "success") {
-  const notification = document.createElement("div");
-  notification.className = "notification";
-  notification.style.background =
-    type === "success" ? "#2e8b57" : type === "error" ? "#ff6b6b" : "#2196F3";
-  notification.innerHTML = `<i class="fas ${type === "success" ? "fa-check-circle" : type === "error" ? "fa-exclamation-circle" : "fa-info-circle"}"></i> ${message}`;
-  document.body.appendChild(notification);
-  setTimeout(() => notification.remove(), 3000);
-}
-
-// ========== INITIALIZATION ==========
+// ========== PAGE INITIALIZATION ==========
 document.addEventListener("DOMContentLoaded", function () {
-  console.log("Fresh Wave website loaded - Guest browsing enabled!");
+  console.log("🌱 Fresh Wave loading...");
+  console.log("📦 Products: " + products.length);
+  console.log("📋 FAQs: " + faqData.length);
+
+  // Initialize everything else
   initializeUserDatabase();
   checkLoginStatus();
   initHeroSlideshow();
@@ -2026,6 +2053,7 @@ document.addEventListener("DOMContentLoaded", function () {
   loadGallery();
   loadFAQ();
 
+  // Profile image upload
   const profileImageInput = document.getElementById("profileImageInput");
   if (profileImageInput) {
     profileImageInput.addEventListener("change", function (e) {
@@ -2043,161 +2071,58 @@ document.addEventListener("DOMContentLoaded", function () {
     });
   }
 
+  // Contact form
   const contactForm = document.getElementById("contactForm");
   if (contactForm) {
     contactForm.addEventListener("submit", (e) => {
       e.preventDefault();
+      const name = document.getElementById("contactName")?.value || "";
+      const phone = document.getElementById("contactPhone")?.value || "";
+      const message = document.getElementById("contactMessage")?.value || "";
+      const whatsappMsg =
+        "📧 *New Contact Message*%0A%0A👤 Name: " +
+        name +
+        "%0A📱 Phone: " +
+        phone +
+        "%0A📝 Message: " +
+        message;
+      window.open(
+        "https://wa.me/256764496110?text=" + encodeURIComponent(whatsappMsg),
+        "_blank",
+      );
       showNotification("Message sent! We'll reply soon.", "success");
       contactForm.reset();
     });
   }
 
+  // Close modals on outside click
   window.onclick = function (event) {
-    const modals = document.querySelectorAll(".modal");
+    const modals = document.querySelectorAll(".modal, .modal-active");
     modals.forEach((modal) => {
       if (event.target === modal) modal.classList.remove("active");
     });
   };
+
+  console.log("✅ Fresh Wave website ready!");
+  console.log(
+    "🔌 Database: " +
+      "Google Sheets orders and local cart",
+  );
+  console.log(
+    "👤 User: " +
+      (currentUser ? currentUser.name || currentUser.email : "Not logged in"),
+  );
+  console.log("🛒 Cart items: " + cart.length);
 });
-let currentGalleryCategory = "all";
 
-function filterGallery(category) {
-  currentGalleryCategory = category;
 
-  let filteredProducts = products;
-  if (category !== "all") {
-    filteredProducts = products.filter((p) => p.category === category);
-  }
 
-  const galleryHtml = filteredProducts
-    .map(
-      (p) => `
-        <div class="gallery-item">
-            <img src="${p.image}" onerror="this.src='https://placehold.co/400x250/2e8b57/white?text=${p.name}'">
-            <div class="gallery-caption">
-                <strong>${p.name}</strong><br>
-                UGX ${p.price.toLocaleString()}/${p.unit}
-            </div>
-        </div>
-    `,
-    )
-    .join("");
 
-  document.getElementById("galleryGrid").innerHTML = galleryHtml;
 
-  // Update active button
-  document.querySelectorAll(".gallery-filter-btn").forEach((btn) => {
-    btn.classList.remove("active");
-    if (
-      btn.textContent.toLowerCase().includes(category) ||
-      (category === "all" && btn.textContent === "All")
-    ) {
-      btn.classList.add("active");
-    }
-  });
-}
 
-// Update loadGallery to use current category
-function loadGallery() {
-  filterGallery(currentGalleryCategory);
-}
-// ========== WHATSAPP NOTIFICATION FUNCTION ==========
-function sendWhatsAppNotification(order, type = "new_order") {
-    // Format items list beautifully
-    const itemsList = order.items.map((item, index) => {
-        return `${index + 1}. ${item.name} x${item.quantity} = UGX ${(item.price * item.quantity).toLocaleString()}`;
-    }).join("%0A");
-    
-    const totalItems = order.items.reduce((sum, item) => sum + item.quantity, 0);
-    const orderDate = new Date(order.date).toLocaleString();
-    
-    // Complete WhatsApp message with all details for MERCHANT
-    const merchantMessage = `🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢
-🆕🆕🆕🆕 NEW ORDER RECEIVED! 🆕🆕🆕🆕
-🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢
 
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-📦 ORDER INFORMATION
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-🔹 Order Number: ${order.orderNumber}
-🔹 Order Date: ${orderDate}
-🔹 Order Status: ${order.status || "CONFIRMED"}
-🔹 Payment Status: ✅ VERIFIED
 
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-💰 PAYMENT DETAILS
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-🔹 Payment Method: ${order.paymentMethod}
-🔹 Total Amount: UGX ${order.total.toLocaleString()}
-🔹 Amount Paid: UGX ${(order.amountPaid || order.total).toLocaleString()}
-🔹 Transaction Ref: ${order.transactionRef || "N/A"}
 
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-👤 CUSTOMER INFORMATION
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-🔹 Customer Name: ${currentUser?.name || "Guest User"}
-🔹 Email Address: ${currentUser?.email || "Not provided"}
-🔹 Phone Number: ${order.customerPhone || currentUser?.phone || "Not provided"}
 
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-📍 DELIVERY INFORMATION
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-🔹 Delivery Address: ${order.address || "Not specified"}
-🔹 Estimated Delivery: 1-2 hours
-🔹 Delivery Zone: Kampala Metropolitan
 
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-📋 ORDER ITEMS (${totalItems} items)
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-${itemsList}
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-📦 TOTAL ITEMS: ${totalItems} pcs
-💰 GRAND TOTAL: UGX ${order.total.toLocaleString()}
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-✅✅✅ ORDER CONFIRMED - READY FOR PROCESSING ✅✅✅
-
-🚚 Delivery will be dispatched within 30 minutes.
-📞 Contact customer: ${order.customerPhone || currentUser?.phone || "N/A"}
-
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-Fresh Wave Uganda - Quality Produce Delivered Fresh!
-🌱 www.freshwave.ug | 📞 +256 745 942 209
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`;
-
-    // Send to Merchant WhatsApp (your business number)
-    const merchantWhatsApp = "256764496110";
-    window.open(`https://wa.me/${merchantWhatsApp}?text=${encodeURIComponent(merchantMessage)}`, "_blank");
-    
-    // Also send confirmation to customer if phone number exists
-    if (order.customerPhone || currentUser?.phone) {
-        const customerPhone = (order.customerPhone || currentUser?.phone).replace(/^0/, '256');
-        const customerMessage = `🎉 *ORDER CONFIRMATION - Fresh Wave* 🎉
-
-Thank you for shopping with Fresh Wave, ${currentUser?.name || "Valued Customer"}!
-
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-📦 *Order #${order.orderNumber}*
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-💰 *Total Amount:* UGX ${order.total.toLocaleString()}
-💳 *Payment Method:* ${order.paymentMethod}
-🚚 *Estimated Delivery:* 1-2 hours
-
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-📋 *Items Ordered:*
-${order.items.map(i => `• ${i.name} x${i.quantity} = UGX ${(i.price * i.quantity).toLocaleString()}`).join("%0A")}
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
-📍 *Delivery Address:* ${order.address}
-
-You can track your order status in your dashboard.
-
-Thank you for choosing Fresh Wave! 🌱
-
-Need help? Contact us on WhatsApp: +256 764 496 110`;
-        
-        setTimeout(() => {
-            window.open(`https://wa.me/${customerPhone}?text=${encodeURIComponent(customerMessage)}`, "_blank");
-        }, 1500);
-    }
-}
