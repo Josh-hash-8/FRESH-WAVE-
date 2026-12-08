@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#174b31"><title>Rider workspace | Fresh Wave</title><link rel="stylesheet" href="portal.css"></head>
+<body class="portal-body">
+  <div id="riderLogin" class="auth-shell">
+    <a class="portal-brand" href="index.html"><span aria-hidden="true">🌿</span><span>Fresh Wave<small>Rider workspace</small></span></a>
+    <section class="auth-card"><p class="eyebrow">DELIVERY PARTNER</p><h1>Rider sign in</h1><p class="muted">Use the email approved by Fresh Wave. A one-time code will be sent to you.</p>
+      <form id="riderLoginForm"><label for="riderLoginEmail">Rider email</label><input id="riderLoginEmail" type="email" required autocomplete="email"><button id="riderSendCode" class="primary-button" type="submit">Email me a code</button></form>
+      <form id="riderVerifyForm" hidden><label for="riderCode">Six-digit code</label><input id="riderCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required><button class="primary-button" id="riderVerifyCode" type="submit">Verify and continue</button><button class="text-button" id="riderUseAnother" type="button">Use a different email</button></form>
+      <p id="riderLoginMessage" class="status" role="status" aria-live="polite"></p><p class="privacy-note">Location sharing is optional and starts only when you choose to share it during an active delivery.</p>
+    </section><a class="back-link" href="index.html">← Back to Fresh Wave</a>
+  </div>
+  <div id="riderApp" class="portal-layout" hidden>
+    <aside class="portal-sidebar"><a class="portal-brand" href="index.html"><span aria-hidden="true">🌿</span><span>Fresh Wave<small>Rider workspace</small></span></a><nav class="portal-nav" aria-label="Rider pages"><button type="button" aria-current="page">My deliveries</button></nav><div class="sidebar-bottom"><a href="index.html">Open storefront</a><a href="#" id="riderSignOut">Sign out</a></div></aside>
+    <main class="portal-main"><header class="portal-header"><div><p class="eyebrow">DELIVERY PARTNER</p><h1>My deliveries</h1></div><div class="header-actions"><span id="riderGreeting" class="muted"></span><button class="quiet-button" id="riderRefresh" type="button">Refresh jobs</button><button class="quiet-button" id="riderLogout" type="button">Sign out</button></div></header>
+      <p id="riderMessage" class="status" role="status" aria-live="polite"></p><section class="portal-section"><div class="stat-grid"><article class="stat"><span>Assigned deliveries</span><strong id="assignedCount">0</strong></article><article class="stat"><span>Available jobs</span><strong id="availableCount">0</strong></article></div><div id="riderJobs" class="job-grid"></div></section>
+      <footer class="portal-footer"><span>Need dispatch support?</span><a href="https://wa.me/256764496110" target="_blank" rel="noopener">WhatsApp Fresh Wave</a><a href="tel:+256745942209">Call +256 745 942 209</a></footer>
+    </main>
+  </div>
+  <script src="config.js"></script><script src="freshwave-platform.js"></script><script src="rider-portal.js"></script>
+</body>
+</html>
+
